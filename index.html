@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en-NG">
+<head>
+<meta charset="utf-8">
+<title>Earthy Lifeboat</title>
+<meta name="claude:search" content="Clickable prototype of the Earthy Lifeboat LTD website, an online auction marketplace for Nigerian seeds, grains, solid minerals and gemstones. Browse lots, place bids, list goods for sale, and follow a sale from winning bid through payment and inspection to seller payout with commission. Kola-red and orange design with trays of drawn seeds and stones.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Buy and sell Nigerian seeds, grains, solid minerals and gemstones by auction.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%234b1428'/%3E%3Cpath d='M5 22h30c-1 8-6 12-15 12S6 30 5 22Z' fill='%23ff7a2b'/%3E%3Cellipse cx='13' cy='15' rx='4' ry='5.5' fill='%23fff'/%3E%3Cellipse cx='27' cy='15' rx='4' ry='5.5' fill='%23fff'/%3E%3Cpath d='m20 5 5 6-5 8-5-8Z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="demo">
+  <div class="wrap">
+    <p>Prototype with sample lots. No real money moves.</p>
+    <div class="roles" role="group" aria-label="View the site as">
+      <span>View as</span>
+      <a href="#buying" data-role="buyer">Buyer</a>
+      <a href="#selling" data-role="seller">Seller</a>
+      <a href="#desk" data-role="desk">Our team</a>
+    </div>
+  </div>
+</div>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="#home" aria-label="Earthy Lifeboat home">
+      <svg viewBox="0 0 40 34" width="40" height="34" aria-hidden="true"><path d="M1 18h38c-1 10-8 15-19 15S2 28 1 18Z" fill="#ff7a2b"/><ellipse cx="11" cy="10" rx="4.4" ry="6" fill="#4b1428"/><ellipse cx="29" cy="10" rx="4.4" ry="6" fill="#4b1428"/><path d="m20 0 5.4 6.4L20 15.6l-5.4-9.2Z" fill="#4b1428"/></svg>
+      <span>Earthy Lifeboat</span>
+    </a>
+    <button class="menu" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav id="nav" aria-label="Main">
+      <a href="#agro">Agro</a>
+      <a href="#minerals">Minerals and gems</a>
+      <a href="#how">How it works</a>
+      <a href="#buying">My bids</a>
+      <a class="btn" href="#sell">Sell a lot</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1"></main>
+<footer>
+  <div class="wrap">
+    <div>
+      <strong>Earthy Lifeboat LTD</strong>
+      <p>An auction marketplace for Nigerian seeds, grains, solid minerals and gemstones.</p>
+    </div>
+    <nav aria-label="Footer">
+      <a href="#agro">Agro market</a><a href="#minerals">Minerals market</a><a href="#sell">Sell a lot</a><a href="#how">How it works</a>
+    </nav>
+    <div>
+      <p>This is a design prototype. Lots, sellers, bidders and prices are made up.</p>
+      <button class="link" id="reset">Reset the demo</button>
+    </div>
+  </div>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="grains.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
