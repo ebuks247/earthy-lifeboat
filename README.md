@@ -17,7 +17,7 @@ Open `index.html` in a browser. Nothing to install.
 4. Switch to **Buyer** and confirm delivery.
 5. Switch to **Our team** and pay the seller. The commission is added to the total.
 
-To see the seller side, use **Sell a lot**, then approve it as **Our team**.
+To see the seller side, use **Sell a lot**: tick products or add your own, then approve it as **Our team**.
 
 ## Files
 
@@ -26,6 +26,7 @@ To see the seller side, use **Sell a lot**, then approve it as **Our team**.
 | `index.html` | Header, footer and page frame |
 | `styles.css` | Colours, type and layout (colours are at the top) |
 | `data.js` | Sample lots, commodity list and required papers |
+| `catalogue.js` | Every product a seller can pick, by category, with local names, units and export limits |
 | `app.js` | Screens and auction rules |
 | `backdrop.js` | The moving green, black, red, yellow and white background |
 | `img/` | Product photos from Wikimedia Commons, cropped |

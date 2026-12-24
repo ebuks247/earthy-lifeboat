@@ -5,11 +5,13 @@ const STEPS = ['Won', 'Paid', 'Inspected', 'Delivered', 'Seller paid'];
 const STAGE = { payment: 1, paid: 2, inspected: 3, delivered: 4, settled: 5 };
 let S = load();
 const F = { agro: { kind: '', state: '', sort: 'soon' }, minerals: { kind: '', state: '', sort: 'soon' } };
-let pending = null, photos = [];
+let pending = null;
 
 function load() {
   let s; try { s = JSON.parse(localStorage.getItem(KEY)); } catch {}
   if (!s || !Array.isArray(s.lots)) s = { lots: sampleLots(), rate: 3, next: 1060, draft: {} };
+  s.custom ||= {}; Object.assign(GOODS, s.custom); for (const k in s.custom) FIND[k] = s.custom[k].name.toLowerCase();
+  s.lots = s.lots.filter(l => GOODS[l.kind]);
   // Bring sample auctions nobody here has bid on back to life if they ended while the page was closed.
   const now = Date.now();
   s.lots.forEach(l => { if (l.status === 'live' && l.sample && l.ends < now && !l.bids.some(b => b.me)) while (l.ends < now) l.ends += 24 * H; });
@@ -21,17 +23,18 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const naira = n => '₦' + Math.round(n).toLocaleString('en-NG');
 const short = n => n >= 1e9 ? '₦' + +(n / 1e9).toFixed(2) + 'bn' : n >= 1e6 ? '₦' + +(n / 1e6).toFixed(1) + 'm' : naira(n);
-const good = l => GOODS[l.kind];
+const good = l => l.unit ? { ...GOODS[l.kind], unit: l.unit } : GOODS[l.kind];
+const tonnes = l => l.qty * UNITS[good(l).unit], small = l => good(l).gem || good(l).fine;
 const top_ = l => l.bids[l.bids.length - 1];
 const price = l => top_(l) ? top_(l).amt : l.start;
 const total = l => price(l) * l.qty;
 const fee = l => total(l) * (l.rate ?? S.rate) / 100;
-const qty = l => `${l.qty.toLocaleString('en-NG')} ${good(l).unit}${l.qty === 1 ? '' : 's'}`;
+const qty = l => `${l.qty.toLocaleString('en-NG')} ${unitName(good(l).unit, l.qty)}`;
 const step = l => { const p = price(l) * .01, m = 10 ** Math.floor(Math.log10(p)); return Math.ceil(p / m) * m; };
 const least = l => top_(l) ? price(l) + step(l) : l.start;
 const byId = id => S.lots.find(l => l.id === +id);
 const live = () => S.lots.filter(l => l.status === 'live');
-const pic = kind => `<img src="img/${kind}.jpg" alt="" loading="lazy" style="object-position:${GOODS[kind].pos || '50% 50%'}">`;
+const pic = (kind, photo) => photo ? `<img src="${photo}" alt="">` : GOODS[kind].nophoto ? `<span class="nopic ${GOODS[kind].market}"><b>${GOODS[kind].name}</b></span>` : `<img src="img/${kind}.jpg" alt="" loading="lazy" style="object-position:${GOODS[kind].pos || '50% 50%'}">`;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function left(ms) {
   if (ms <= 0) return 'Ended';
@@ -43,7 +46,8 @@ const clock = l => `<time data-ends="${l.ends}" class="${l.ends - Date.now() < 3
 let toastT; function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 4200); }
 
 // ---------- Home ----------
-const AGRO = Object.keys(GOODS).filter(k => GOODS[k].market === 'agro'), ROCKS = Object.keys(GOODS).filter(k => GOODS[k].market === 'minerals');
+const shownIn = m => Object.keys(GOODS).filter(k => GOODS[k].market === m && !GOODS[k].nophoto), AGRO = shownIn('agro'), ROCKS = shownIn('minerals');
+const HOW_MANY = m => CATALOGUE[m].reduce((n, g) => n + g[2].length, 0);
 const RIMS = ['#0b7a41', '#d3202a', '#ffc91f', '#121512'];
 let spin = 0, spinT, paused = calm;
 const lotOf = k => live().filter(l => l.kind === k).sort((a, b) => a.ends - b.ends)[0];
@@ -68,7 +72,7 @@ function home() {
   <section class="sec wrap sheet">
     <div class="head"><h2>Closing soonest</h2><a class="go" href="#agro">See all ${live().filter(l => good(l).market === 'agro').length} agro lots</a></div>
     <ul class="rows rise">${soon.map(l => `<li data-row="${l.id}">
-      <div class="pic">${pic(l.kind)}</div>
+      <div class="pic">${pic(l.kind, l.photo)}</div>
       <div><h3><a href="#lot-${l.id}">${good(l).name}</a></h3><p class="soft">${qty(l)}, ${l.state}. Lot ${l.id}</p></div>
       <div><p class="price big" data-now="${l.id}">${naira(price(l))} per ${good(l).unit}</p><p class="soft" data-count="${l.id}">${count(l)}</p></div>
       <p class="when">${clock(l)} left</p>
@@ -86,7 +90,7 @@ function home() {
     <div><h2>How a sale works</h2>${stepList()}</div>
     ${calcBox()}
   </section>
-  <section class="band"><div class="wrap"><div><h2>Have a harvest ready to sell?</h2><p>List it in a few minutes. Our team checks your papers before the lot goes live.</p></div><a class="btn black" href="#sell">Sell a lot</a></div></section>`;
+  <section class="band"><div class="wrap"><div><h2>Have a harvest ready to sell?</h2><p>Pick from ${HOW_MANY('agro')} farm products and ${HOW_MANY('minerals')} minerals, or add your own. Our team checks your papers before a lot goes live.</p></div><a class="btn black" href="#sell">Sell a lot</a></div></section>`;
 }
 function turn(by, to) {
   const n = AGRO.length, bowls = [...document.querySelectorAll('.bowl')]; if (!bowls.length) return;
@@ -181,9 +185,9 @@ function split(t, rate = S.rate) {
 
 // ---------- Markets ----------
 function market(m) {
-  const f = F[m], agro = m === 'agro', kinds = Object.keys(GOODS).filter(k => GOODS[k].market === m);
+  const f = F[m], agro = m === 'agro', kinds = [...new Set(live().filter(l => good(l).market === m).map(l => l.kind))].sort((x, y) => GOODS[x].name.localeCompare(GOODS[y].name));
   return `<div class="mhead win ${m}"><div class="wrap"><h1>${agro ? 'Agro market' : 'Raw minerals market'}</h1>
-    <p>${agro ? 'Ten major Nigerian crops, straight from the farms and markets that grow them. Each lot comes with a quality test report.' : 'Ore by the tonne and rough gemstones by the gram. Everything here is raw: uncut stones and unprocessed ore. Buyers need a mineral trading licence on file before they bid.'}</p></div></div>
+    <p>${agro ? 'Nigerian crops and farm produce, straight from the farms and markets that grow them. Each lot comes with a quality test report.' : 'Ore by the tonne and rough gemstones by the gram. Everything here is raw: uncut stones and unprocessed ore. Buyers need a mineral trading licence on file before they bid.'}</p></div></div>
   <div class="wrap sheet"><div class="filters">
     <div class="f wide"><label for="fk">Commodity</label><select id="fk" data-f="kind"><option value="">All ${agro ? 'agro' : 'raw minerals'}</option>${kinds.map(k => `<option value="${k}" ${f.kind === k ? 'selected' : ''}>${GOODS[k].name}</option>`).join('')}</select></div>
     <div class="f"><label for="fs">State</label><select id="fs" data-f="state"><option value="">All states</option>${[...new Set(live().filter(l => good(l).market === m).map(l => l.state))].sort().map(s => `<option ${f.state === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
@@ -194,7 +198,7 @@ function list(m) {
   const f = F[m], sort = { soon: (a, b) => a.ends - b.ends, low: (a, b) => total(a) - total(b), high: (a, b) => total(b) - total(a), bids: (a, b) => b.bids.length - a.bids.length }[f.sort];
   const ls = live().filter(l => good(l).market === m && (!f.kind || l.kind === f.kind) && (!f.state || l.state === f.state)).sort(sort);
   $('#count').textContent = `${ls.length} lot${ls.length === 1 ? '' : 's'}`;
-  $('#list').innerHTML = ls.length ? `<div class="lots">${ls.map(l => `<a href="#lot-${l.id}"><div class="pic">${pic(l.kind)}</div><h3>${good(l).name}</h3><p class="soft">${qty(l)}, ${l.state}</p>
+  $('#list').innerHTML = ls.length ? `<div class="lots">${ls.map(l => `<a href="#lot-${l.id}"><div class="pic">${pic(l.kind, l.photo)}</div><h3>${good(l).name}</h3><p class="soft">${qty(l)}, ${l.state}</p>
     <div class="l2"><p class="price big" data-now="${l.id}">${naira(price(l))} per ${good(l).unit}</p><p>${clock(l)}</p></div><p class="soft"><span data-tot="${l.id}">${short(total(l))}</span> for the lot, <span data-count="${l.id}">${count(l).toLowerCase()}</span></p></a>`).join('')}</div>`
     : `<div class="empty"><h2>No lots match those filters</h2><p>Try another state or commodity.</p><button class="btn dark" data-act="clear" data-m="${m}">Clear filters</button></div>`;
 }
@@ -204,11 +208,11 @@ function lot(l) {
   const g = good(l), have = l.papers || papersFor(l.kind);
   return `<div class="wrap sheet"><a class="crumb" href="#${g.market}">Back to ${g.market === 'agro' ? 'agro market' : 'raw minerals'}</a>
   <h1 class="lot-h">${qty(l)} of ${g.name.charAt(0).toLowerCase() + g.name.slice(1)}</h1><p class="soft lot-s">Lot ${l.id}. Sold by ${esc(l.seller)}, ${l.state}</p>
-  <div class="lot"><div class="hero-pic">${pic(l.kind)}</div>
+  <div class="lot"><div class="hero-pic">${pic(l.kind, l.photo)}</div>
     <div class="side" id="panel"></div>
     <div><h2 style="margin-top:0">Quality</h2><dl class="specs">${Object.entries(l.specs).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('') || '<div><dt>Details</dt><dd>To be confirmed at inspection</dd></div>'}</dl>
     <h2>Papers</h2><ul class="papers">${papersFor(l.kind).map(p => `<li><span>${p}</span>${have.includes(p) ? `<span class="ok">${l.status === 'review' ? 'Uploaded' : 'Checked'}</span>` : '<span class="no">Missing</span>'}</li>`).join('')}</ul>
-    <h2>Collection and delivery</h2><p>Goods are in ${l.state} State. After payment our inspector weighs and tests the lot before it leaves. The buyer picks a delivery option when paying. <a href="#logistics" data-from="${l.state}" data-qty="${l.qty}">See delivery options from ${l.state}</a></p></div>
+    ${g.home ? '<p class="note tight">For sale within Nigeria. Raw export of this product is restricted.</p>' : ''}<h2>Collection and delivery</h2><p>Goods are in ${l.state} State. After payment our inspector weighs and tests the lot before it leaves. The buyer picks a delivery option when paying. <a href="#logistics" data-from="${l.state}" data-qty="${Math.max(1, Math.round(tonnes(l)))}">See delivery options from ${l.state}</a></p></div>
   </div></div>`;
 }
 function panel(l, bump) {
@@ -265,12 +269,12 @@ function refresh(l, bump) {
 
 // ---------- Orders ----------
 const track = l => `<ol class="track">${STEPS.map((s, i) => { const n = STAGE[l.status]; return `<li class="${i < n ? 'done' : i === n ? 'next' : ''}">${s}</li>`; }).join('')}</ol>`;
-const order = (l, line, act) => `<div class="order"><div class="pic">${pic(l.kind)}</div><div><h3><a href="#lot-${l.id}">${good(l).name}, ${qty(l)}</a></h3><p class="soft">Lot ${l.id}, ${l.state}</p><p>${line}</p></div><div class="act">${act || ''}</div>${track(l)}</div>`;
+const order = (l, line, act) => `<div class="order"><div class="pic">${pic(l.kind, l.photo)}</div><div><h3><a href="#lot-${l.id}">${good(l).name}, ${qty(l)}</a></h3><p class="soft">Lot ${l.id}, ${l.state}</p><p>${line}</p></div><div class="act">${act || ''}</div>${track(l)}</div>`;
 const go = (l, to, text, cls = '') => `<button class="btn small ${cls}" data-act="move" data-id="${l.id}" data-to="${to}">${text}</button>`;
 
-const shipModes = l => Object.entries(SHIP).filter(([, m]) => good(l).gem ? m.gem : !m.only && !(m.max < l.qty));
+const shipModes = l => Object.entries(SHIP).filter(([, m]) => small(l) ? m.gem : !m.only && !(m.max < tonnes(l)) && !(m.port && good(l).home));
 const shipOf = l => l.ship || { mode: 'collect', to: 'Lagos' };
-const shipCost = l => good(l).gem ? SHIP[shipOf(l).mode].cost() : quote(shipOf(l).mode, l.state, shipOf(l).to, l.qty).cost;
+const shipCost = l => small(l) ? SHIP[shipOf(l).mode].cost() : quote(shipOf(l).mode, l.state, shipOf(l).to, tonnes(l)).cost;
 function shipPick(l) {
   const s = shipOf(l), c = shipCost(l);
   return `Pay into escrow within 48 hours. Choose delivery first:</p><div class="g2 ship"><div><label for="sm${l.id}">Delivery</label><select id="sm${l.id}" data-ship="mode" data-id="${l.id}">${shipModes(l).map(([k, m]) => `<option value="${k}" ${s.mode === k ? 'selected' : ''}>${m.name}</option>`).join('')}</select></div>${['shared', 'full', 'courier'].includes(s.mode) ? `<div><label for="st${l.id}">Deliver to</label><select id="st${l.id}" data-ship="to" data-id="${l.id}">${stateList(s.to)}</select></div>` : ''}</div><p>Goods ${naira(total(l))}, delivery ${c ? naira(c) : 'free'}.`;
@@ -280,14 +284,14 @@ function buying() {
   const line = { payment: l => shipPick(l), paid: () => 'Payment held. Our inspector is checking the goods.', inspected: l => l.ship?.mode === 'collect' ? 'Goods passed inspection. They are ready for you to collect.' : `Goods passed inspection and are on the way${l.ship ? ` by ${SHIP[l.ship.mode].name.toLowerCase()}` : ''}.`, delivered: () => 'You confirmed delivery. We are paying the seller.', settled: () => 'Complete.' };
   return `<div class="wrap page sheet"><h1>My bids</h1>${mine.length ? '' : `<p>You have not placed a bid yet. Pick a lot, enter a price and it will show up here.</p><div class="acts"><a class="btn" href="#agro">Browse agro lots</a><a class="btn quiet" href="#minerals">Browse raw minerals</a></div>`}
   ${won.length ? `<h2>Won</h2>${won.map(l => order(l, line[l.status](l), l.status === 'payment' ? go(l, 'paid', `Pay ${short(total(l) + shipCost(l))}`) : l.status === 'inspected' ? go(l, 'delivered', 'Confirm delivery') : l.status === 'paid' || l.status === 'delivered' ? '<a class="link" href="#desk">Continue as our team</a>' : '')).join('')}` : ''}
-  ${open.length ? `<h2>Open</h2><ul class="rows">${open.map(l => `<li><div class="pic">${pic(l.kind)}</div><div><h3><a href="#lot-${l.id}">${good(l).name}</a></h3><p class="soft">${qty(l)}, ${l.state}</p></div><div><p class="price big">${naira(price(l))} per ${good(l).unit}</p><p class="${top_(l).me ? 'ok' : 'no'}">${top_(l).me ? 'You are the highest bidder' : 'You have been outbid'}</p></div><p class="when">${clock(l)} left</p><a class="btn dark small" href="#lot-${l.id}">${top_(l).me ? 'View lot' : 'Bid again'}</a></li>`).join('')}</ul>` : ''}
-  ${lost.length ? `<h2>Closed</h2><ul class="rows">${lost.map(l => `<li><div class="pic">${pic(l.kind)}</div><div><h3>${good(l).name}</h3><p class="soft">Lot ${l.id}</p></div><div><p>${l.status === 'unsold' ? 'Minimum price not met' : 'Sold to another bidder'}</p><p class="soft">Your deposit was returned</p></div></li>`).join('')}</ul>` : ''}</div>`;
+  ${open.length ? `<h2>Open</h2><ul class="rows">${open.map(l => `<li><div class="pic">${pic(l.kind, l.photo)}</div><div><h3><a href="#lot-${l.id}">${good(l).name}</a></h3><p class="soft">${qty(l)}, ${l.state}</p></div><div><p class="price big">${naira(price(l))} per ${good(l).unit}</p><p class="${top_(l).me ? 'ok' : 'no'}">${top_(l).me ? 'You are the highest bidder' : 'You have been outbid'}</p></div><p class="when">${clock(l)} left</p><a class="btn dark small" href="#lot-${l.id}">${top_(l).me ? 'View lot' : 'Bid again'}</a></li>`).join('')}</ul>` : ''}
+  ${lost.length ? `<h2>Closed</h2><ul class="rows">${lost.map(l => `<li><div class="pic">${pic(l.kind, l.photo)}</div><div><h3>${good(l).name}</h3><p class="soft">Lot ${l.id}</p></div><div><p>${l.status === 'unsold' ? 'Minimum price not met' : 'Sold to another bidder'}</p><p class="soft">Your deposit was returned</p></div></li>`).join('')}</ul>` : ''}</div>`;
 }
 
 function selling() {
   const mine = S.lots.filter(l => l.mineAsSeller).sort((a, b) => b.id - a.id), wait = mine.filter(l => ['review', 'returned'].includes(l.status)), open = mine.filter(l => l.status === 'live'), sold = mine.filter(l => STAGE[l.status]);
   const say = { payment: 'Waiting for the buyer to pay.', paid: 'Buyer has paid into escrow. Keep the goods ready for inspection.', inspected: 'Passed inspection. On the way to the buyer.', delivered: 'Delivered. Your payout is being sent.', settled: 'Paid out.' };
-  const row = (l, a, b) => `<li><div class="pic">${pic(l.kind)}</div><div><h3><a href="#lot-${l.id}">${good(l).name}</a></h3><p class="soft">${qty(l)}. Lot ${l.id}</p></div>${a}<p class="when">${b}</p></li>`;
+  const row = (l, a, b) => `<li><div class="pic">${pic(l.kind, l.photo)}</div><div><h3><a href="#lot-${l.id}">${good(l).name}</a></h3><p class="soft">${qty(l)}. Lot ${l.id}</p></div>${a}<p class="when">${b}</p></li>`;
   return `<div class="wrap page sheet"><div class="head" style="margin:0"><h1 style="font-size:clamp(31px,4vw,46px)">My lots</h1><a class="btn" href="#sell">Sell a lot</a></div>
   ${wait.length ? `<h2>Waiting for checks</h2><ul class="rows">${wait.map(l => row(l, `<div><p class="price">${naira(l.start)} starting price</p><p class="soft">${naira(l.reserve)} minimum</p></div>`, l.status === 'returned' ? '<span class="no">Papers needed</span>' : 'With our team')).join('')}</ul>` : ''}
   ${open.length ? `<h2>Open for bids</h2><ul class="rows">${open.map(l => row(l, `<div><p class="price big" data-now="${l.id}">${naira(price(l))} per ${good(l).unit}</p><p class="soft">${count(l)}</p></div>`, `${clock(l)} left`)).join('')}</ul>` : ''}
@@ -300,7 +304,7 @@ function desk() {
   const act = l => ({ payment: '<p class="soft">Buyer to pay</p>', paid: go(l, 'inspected', 'Pass inspection'), inspected: '<p class="soft">Buyer to confirm delivery</p>', delivered: go(l, 'settled', `Pay seller ${short(total(l) - fee(l))}`) }[l.status]);
   return `<div class="wrap page sheet"><h1>Our team's desk</h1><p>Approve new lots, move sales along and see what the company has earned.</p>
   <dl class="figs"><div><dt>Commission earned</dt><dd>${short(sum(done, fee))}</dd></div><div><dt>Commission on the way</dt><dd>${short(sum(run, fee))}</dd></div><div><dt>Held in escrow</dt><dd>${short(sum(held, total))}</dd></div><div><dt>Lots to check</dt><dd>${q.length}</dd></div></dl>
-  <h2>Lots to check</h2>${q.length ? q.map(l => { const miss = papersFor(l.kind).filter(p => !(l.papers || []).includes(p)); return `<div class="queue"><div class="pic">${pic(l.kind)}</div><div><h3><a href="#lot-${l.id}">${good(l).name}, ${qty(l)}</a></h3><p class="soft">${esc(l.seller)}, ${l.state}</p><p>Starts at ${naira(l.start)}, minimum ${naira(l.reserve)}</p></div>
+  <h2>Lots to check</h2>${q.length ? q.map(l => { const miss = papersFor(l.kind).filter(p => !(l.papers || []).includes(p)); return `<div class="queue"><div class="pic">${pic(l.kind, l.photo)}</div><div><h3><a href="#lot-${l.id}">${good(l).name}, ${qty(l)}</a></h3><p class="soft">${esc(l.seller)}, ${l.state}</p><p>Starts at ${naira(l.start)}, minimum ${naira(l.reserve)}</p></div>
     <ul>${papersFor(l.kind).map(p => `<li><span class="${miss.includes(p) ? 'no' : 'ok'}">${miss.includes(p) ? 'Missing' : 'Received'}</span> ${p}</li>`).join('')}</ul>
     <div class="do"><button class="btn small" data-act="approve" data-id="${l.id}" ${miss.length ? 'disabled' : ''}>Approve lot</button><button class="btn quiet small" data-act="return" data-id="${l.id}">Send back</button></div></div>`; }).join('') : '<p class="soft">Nothing waiting. New listings from sellers appear here.</p>'}
   <h2>Sales in progress</h2>${run.length ? run.map(l => order(l, `${naira(total(l))} sale, ${naira(fee(l))} commission${l.ship ? `. ${SHIP[l.ship.mode].name}` : ''}`, act(l))).join('') : '<p class="soft">No sales in progress.</p>'}
@@ -309,48 +313,92 @@ function desk() {
 }
 
 // ---------- Sell ----------
+const blank = () => ({ items: [], state: 'Kaduna', days: '3', papers: [], market: 'agro', group: 0 });
+const draft = () => (Array.isArray(S.draft?.items) ? S.draft : S.draft = blank());
+let find = '';
 function sell() {
-  const d = { kind: 'sesame', qty: '', state: 'Kaduna', start: '', reserve: '', days: '3', papers: [], ...S.draft }; S.draft = d;
-  const group = m => Object.keys(GOODS).filter(k => GOODS[k].market === m).map(k => `<label><input type="radio" name="kind" value="${k}" ${d.kind === k ? 'checked' : ''}><div class="pic">${pic(k)}</div><span>${GOODS[k].name}</span></label>`).join('');
-  return `<div class="wrap page sheet"><h1>Sell a lot</h1><p>Fill this in once. Our team checks it, then buyers can start bidding.</p>
-  <form class="sell" id="sellForm" novalidate><div>
-    <fieldset><legend>What are you selling?</legend><div class="pick"><h3>Agro</h3>${group('agro')}<h3>Raw minerals</h3>${group('minerals')}</div></fieldset>
-    <fieldset><legend>How much, and where is it?</legend><div class="g2">
-      <div><label for="qty" id="qtyL"></label><input id="qty" inputmode="decimal" value="${esc(d.qty)}" autocomplete="off"><p class="err" data-e="qty"></p></div>
-      <div><label for="state">State</label><select id="state">${STATES.map(s => `<option ${d.state === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div></div></fieldset>
-    <fieldset><legend>Price and time</legend><div class="g2">
-      <div><label for="start" id="startL"></label><input id="start" inputmode="numeric" value="${esc(d.start)}" autocomplete="off"><p class="err" data-e="start"></p></div>
-      <div><label for="reserve" id="resL"></label><input id="reserve" inputmode="numeric" value="${esc(d.reserve)}" autocomplete="off"><p class="err" data-e="reserve"></p></div>
-      <p class="hint full" style="margin:0">Bidding opens at the starting price. If no bid reaches your minimum, you keep the goods. Buyers only see whether it has been met.</p>
-      <div><label for="days">Bidding stays open for</label><select id="days">${[1, 3, 5, 7].map(n => `<option value="${n}" ${+d.days === n ? 'selected' : ''}>${n} day${n > 1 ? 's' : ''}</option>`).join('')}</select></div></div></fieldset>
-    <fieldset><legend>Photos and papers</legend><label for="photo">Photos of the goods</label><input type="file" id="photo" accept="image/*" multiple><div class="photos" id="photos"></div>
-      <p class="lab" style="margin-top:20px">Papers you can provide</p><div id="papers"></div><p class="hint">In this prototype, tick a paper to mark it as uploaded. Lots with missing papers cannot be approved.</p></fieldset>
-    <button class="btn">Send for checking</button></div>
+  const d = draft();
+  return `<div class="mhead win"><div class="wrap"><h1>Sell your products</h1><p>Pick everything you have to sell. Each product becomes its own auction lot.</p></div></div>
+  <div class="wrap page sheet"><form class="sell" id="sellForm" novalidate style="margin-top:0"><div>
+    <fieldset><legend>Pick your products</legend>
+      <label for="find">Search ${HOW_MANY('agro') + HOW_MANY('minerals')} products by English or local name</label><input id="find" type="search" autocomplete="off" value="${esc(find)}">
+      <div id="cat"></div>
+      <details class="own" id="own"><summary>Not on the list? Add your own product</summary><div class="g2">
+        <div><label for="on">Product name</label><input id="on" maxlength="40" autocomplete="off"></div>
+        <div><label for="ok">Kind</label><select id="ok"><option value="agro">Agro product</option><option value="ore">Mineral or ore</option><option value="gem">Rough gemstone</option></select></div>
+        <div class="full"><p class="err" id="onErr" role="alert"></p><button type="button" class="btn dark small" data-act="own">Add product</button></div></div></details></fieldset>
+    <fieldset><legend id="yours" tabindex="-1">Your products</legend><div id="items"></div></fieldset>
+    <fieldset><legend>Place and time</legend><div class="g2"><div><label for="state">Where are the goods?</label><select id="state" data-d="state">${stateList(d.state)}</select></div>
+      <div><label for="days">Bidding stays open for</label><select id="days" data-d="days">${[1, 3, 5, 7].map(n => `<option value="${n}" ${+d.days === n ? 'selected' : ''}>${n} day${n > 1 ? 's' : ''}</option>`).join('')}</select></div></div></fieldset>
+    <fieldset><legend>Papers you can provide</legend><div id="papers"></div><p class="hint">In this prototype, tick a paper to mark it as uploaded. Lots with missing papers cannot be approved.</p></fieldset>
+    <button class="btn" id="send">Send for checking</button><p class="err" id="sendErr" role="alert"></p></div>
     <aside class="payout" id="payout" aria-live="polite"></aside></form></div>`;
 }
-function sellSync(kindChanged) {
-  const f = $('#sellForm'), d = S.draft; if (!f) return;
-  d.kind = f.querySelector('[name=kind]:checked').value;
-  ['qty', 'state', 'start', 'reserve', 'days'].forEach(k => d[k] = $('#' + k).value);
-  if (kindChanged) {
-    const u = GOODS[d.kind].unit;
-    $('#qtyL').textContent = u === 'gram' ? 'Total weight in grams' : 'Quantity in tonnes';
-    $('#startL').textContent = `Starting price per ${u} (₦)`; $('#resL').textContent = `Minimum price per ${u} (₦)`;
-    $('#papers').innerHTML = papersFor(d.kind).map((p, i) => `<label class="chk"><input type="checkbox" id="p${i}" value="${p}" ${d.papers.includes(p) ? 'checked' : ''}>${p}</label>`).join('');
-  } else d.papers = [...f.querySelectorAll('#papers input:checked')].map(i => i.value);
-  const t = num(d.qty) * (num(d.reserve) || num(d.start)), box = $('#payout');
-  if (kindChanged || !box.innerHTML) box.innerHTML = `<div class="pic">${pic(d.kind)}</div><div class="in" id="pay"></div>`;
-  $('#pay').innerHTML = `<h2>${GOODS[d.kind].name}</h2><p class="soft">${num(d.qty) ? `${num(d.qty).toLocaleString('en-NG')} ${GOODS[d.kind].unit}s, ` : ''}${d.state}</p>${t ? `<p style="margin-top:16px">If it sells at your ${num(d.reserve) ? 'minimum' : 'starting'} price:</p>${split(t)}` : '<p style="margin-top:16px">Enter a quantity and price to see what you would be paid.</p>'}`; save();
+function catalogue() {
+  const d = draft(), q = find.trim().toLowerCase(), has = k => d.items.some(i => i.kind === k), mine = Object.keys(S.custom);
+  const chip = k => `<label class="chip"><input type="checkbox" data-kind="${k}" ${has(k) ? 'checked' : ''}><span>${GOODS[k].name}</span></label>`;
+  let body;
+  if (q) {
+    const hits = Object.keys(FIND).filter(k => q.split(/\s+/).every(w => FIND[k].includes(w)));
+    body = `<div class="chips found">${hits.map(chip).join('')}</div>${hits.length ? '' : `<p>We have no product called “${esc(find.trim())}”.</p><button type="button" class="btn dark small" data-act="ownFrom" style="margin-top:10px">Add it as your own product</button>`}`;
+  } else {
+    const gs = CATALOGUE[d.market], g = gs[d.group] || gs[0], n = ks => ks.filter(has).length, own = mine.filter(k => GOODS[k].market === d.market);
+    body = `<div class="which" role="group" aria-label="Type of product">${[['agro', 'Agro products'], ['minerals', 'Earth minerals']].map(([m, t]) => `<button type="button" data-act="mk" data-m="${m}" aria-pressed="${d.market === m}">${t} <span>${HOW_MANY(m)}</span></button>`).join('')}</div>
+    <div class="cat"><div class="groups" role="group" aria-label="Category">${gs.map((x, i) => `<button type="button" data-act="grp" data-i="${i}" aria-pressed="${d.group === i}">${x[0]}${n(x[2]) ? `<b>${n(x[2])}</b>` : ''}</button>`).join('')}${own.length ? `<button type="button" data-act="grp" data-i="-1" aria-pressed="${d.group === -1}">Added by you${n(own) ? `<b>${n(own)}</b>` : ''}</button>` : ''}</div>
+    <div class="chips">${(d.group === -1 ? own : g[2]).map(chip).join('')}</div></div>`;
+  }
+  $('#cat').innerHTML = body;
+}
+function items() {
+  const d = draft();
+  $('#items').innerHTML = d.items.length ? d.items.map((it, i) => { const g = GOODS[it.kind], u = it.unit, f = (k, t, x = '') => `<div><label for="${k}${i}">${t}</label><input id="${k}${i}" data-it="${i}" data-k="${k}" inputmode="decimal" autocomplete="off" value="${esc(it[k])}" ${x}><p class="err" data-e="${k}${i}"></p></div>`;
+    return `<div class="item"><div class="item-top"><div class="pic">${pic(it.kind, it.photo)}</div><div><h3>${g.name}</h3><label class="up"><input type="file" accept="image/*" data-photo="${i}" id="ph${i}"><span>${it.photo ? 'Change photo' : 'Add your photo'}</span></label></div><button type="button" class="link" data-act="drop" data-i="${i}" aria-label="Remove ${g.name}">Remove</button></div>
+      ${g.home ? '<p class="hint">For sale within Nigeria only. Raw export of this product is restricted.</p>' : ''}
+      <div class="g4">${f('qty', 'Quantity')}<div><label for="unit${i}">Sold by</label><select id="unit${i}" data-it="${i}" data-k="unit">${Object.keys(UNITS).map(x => `<option ${x === u ? 'selected' : ''}>${x}</option>`).join('')}</select></div>${f('start', `Starting price per ${u} (₦)`)}${f('reserve', `Minimum price per ${u} (₦)`)}<div class="full"><label for="grade${i}">Type or grade, if any</label><input id="grade${i}" data-it="${i}" data-k="grade" maxlength="60" autocomplete="off" value="${esc(it.grade)}"></div></div></div>`; }).join('') + '<p class="hint">Bidding opens at the starting price. If no bid reaches your minimum, you keep the goods. Buyers only see whether it has been met.</p>'
+    : '<p class="soft">Nothing picked yet. Tick a product above and it will appear here for you to add the quantity and price.</p>';
+  const need = [...new Set(d.items.flatMap(i => papersFor(i.kind)))];
+  $('#papers').innerHTML = need.length ? need.map((p, i) => `<label class="chk"><input type="checkbox" id="p${i}" data-paper="${p}" ${d.papers.includes(p) ? 'checked' : ''}>${p}</label>`).join('') : '<p class="soft">Pick a product to see the papers it needs.</p>';
+  sums();
+}
+function sums() {
+  const d = draft(), worth = i => num(i.qty) * (num(i.reserve) || num(i.start)), t = d.items.reduce((n, i) => n + worth(i), 0), n = d.items.length;
+  $('#payout').innerHTML = `<div class="in"><h2>${n ? `${n} product${n > 1 ? 's' : ''}` : 'Your lots'}</h2>${n ? `<ul class="mini">${d.items.map(i => `<li><span>${GOODS[i.kind].name}${num(i.qty) ? `<span class="soft">, ${num(i.qty).toLocaleString('en-NG')} ${unitName(i.unit, num(i.qty))}</span>` : ''}</span><b>${worth(i) ? short(worth(i)) : ''}</b></li>`).join('')}</ul>${t ? `<p>If everything sells at your lowest price:</p>${split(t)}` : '<p class="soft">Add quantities and prices to see what you would be paid.</p>'}` : '<p class="soft" style="margin-top:8px">The products you pick are totalled here, with our commission taken off.</p>'}</div>`;
+  $('#send').textContent = n > 1 ? `Send ${n} lots for checking` : 'Send for checking'; save();
+}
+function pick(k, on) {
+  const d = draft();
+  if (on && !d.items.some(i => i.kind === k)) d.items.push({ kind: k, unit: GOODS[k].unit, qty: '', start: '', reserve: '', grade: '' });
+  if (!on) d.items = d.items.filter(i => i.kind !== k);
+  items();
+}
+function addOwn(name, type) {
+  name = name.replace(/[<>&"`]/g, '').replace(/\s+/g, ' ').trim(); if (name.length < 2) return 'Enter the name of the product.';
+  name = name[0].toUpperCase() + name.slice(1);
+  let k = Object.keys(GOODS).find(x => GOODS[x].name.toLowerCase() === name.toLowerCase());
+  if (!k) {
+    k = 'own-' + S.next++; GOODS[k] = S.custom[k] = { market: type === 'agro' ? 'agro' : 'minerals', name, unit: type === 'gem' ? 'gram' : 'tonne', gem: type === 'gem' || undefined, nophoto: true, group: 'Added by you' }; FIND[k] = name.toLowerCase();
+    Object.assign(draft(), { market: GOODS[k].market, group: -1 });
+  }
+  find = ''; $('#find').value = ''; pick(k, true); catalogue(); toast(`${name} added to your products.`);
+}
+// Shrinks a photo so it can be kept in this browser.
+async function shrink(file) {
+  const b = await createImageBitmap(file), s = Math.min(1, 1000 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+  c.width = b.width * s; c.height = b.height * s; c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .78);
 }
 function sellSubmit() {
-  const d = S.draft, errs = {}, u = GOODS[d.kind].unit;
-  if (!num(d.qty)) errs.qty = `Enter how many ${u}s you are selling.`;
-  if (!num(d.start)) errs.start = `Enter a starting price per ${u}.`;
-  if (num(d.reserve) < num(d.start) || !num(d.reserve)) errs.reserve = 'Enter a minimum price at or above the starting price.';
+  const d = draft(), errs = {}; $('#sendErr').textContent = '';
+  if (!d.items.length) { $('#sendErr').textContent = 'Pick at least one product first.'; return $('#find').focus(); }
+  d.items.forEach((it, i) => {
+    if (!num(it.qty)) errs['qty' + i] = 'Enter the quantity.';
+    if (!num(it.start)) errs['start' + i] = 'Enter a starting price.';
+    if (!num(it.reserve) || num(it.reserve) < num(it.start)) errs['reserve' + i] = 'Enter a price at or above the starting price.';
+  });
   document.querySelectorAll('[data-e]').forEach(e => { e.textContent = errs[e.dataset.e] || ''; $('#' + e.dataset.e).setAttribute('aria-invalid', !!errs[e.dataset.e]); });
   const first = Object.keys(errs)[0]; if (first) return $('#' + first).focus();
-  S.lots.push({ id: S.next++, kind: d.kind, qty: num(d.qty), state: d.state, seller: 'Zaria Road Farms', start: num(d.start), reserve: num(d.reserve), ends: 0, hours: d.days * 24, specs: {}, bids: [], status: 'review', mineAsSeller: true, papers: d.papers.filter(p => papersFor(d.kind).includes(p)) });
-  S.draft = {}; photos = []; save(); toast('Sent for checking. Switch to Our team to approve it.'); location.hash = 'selling';
+  const n = d.items.length;
+  d.items.forEach(it => S.lots.push({ id: S.next++, kind: it.kind, unit: it.unit, photo: it.photo, qty: num(it.qty), state: d.state, seller: 'Zaria Road Farms', start: num(it.start), reserve: num(it.reserve), ends: 0, hours: d.days * 24, specs: it.grade.trim() ? { 'Type or grade': it.grade.trim() } : {}, bids: [], status: 'review', mineAsSeller: true, papers: d.papers.filter(p => papersFor(it.kind).includes(p)) }));
+  S.draft = blank(); save(); toast(`${n > 1 ? n + ' lots' : 'Lot'} sent for checking. Switch to Our team to approve.`); location.hash = 'selling';
 }
 
 // ---------- How it works ----------
@@ -366,7 +414,7 @@ const about = () => `<div class="mhead win tall"><div class="wrap"><h1>We bring 
   <div class="wrap page sheet"><div class="split"><figure class="photo"><img src="img/farmers.jpg" alt="Farmers in Tula, Gombe State, carrying harvested stalks past a maize field"></figure><div><h2 style="margin-top:0">Why we exist</h2><p>A good harvest is often sold to the first buyer who turns up, at the price that buyer names. A buyer in another state may pay more, but has no safe way to trust goods he has not seen.</p><p style="margin-top:14px">We put them in the same place. The lot is checked, the bidding is open, and the money waits in escrow until the goods arrive.</p></div></div>
   <h2>What we stand by</h2><div class="prose three"><div><h3>The price is open</h3><p>Every bid is shown on the lot page. The highest bid that meets the seller's minimum wins.</p></div><div><h3>The goods are checked</h3><p>Our team checks papers before a lot opens, and inspects the goods before they move.</p></div><div><h3>The fee is clear</h3><p>We earn a commission only when a lot sells. Sellers see the exact amount before they list.</p></div></div>
   <figure class="photo wide"><img src="img/market.jpg" alt="Bowls of beans, grains and seeds on sale at a Nigerian market"></figure>
-  <h2>What we trade</h2><p class="names">${AGRO.map(k => GOODS[k].name).join(', ')}. In raw minerals: lithium, lead, tin, barite, sapphire, tourmaline, aquamarine and topaz.</p><div class="acts"><a class="btn dark" href="#agro">Browse agro lots</a><a class="btn quiet" href="#contact">Contact us</a></div></div>`;
+  <h2>What we trade</h2><p class="names">${HOW_MANY('agro')} farm products, led by ${AGRO.map(k => GOODS[k].name.toLowerCase()).join(', ')}. ${HOW_MANY('minerals')} raw minerals, from gold and lithium to limestone and rough gemstones. Sellers can also add products that are not on our list.</p><div class="acts"><a class="btn dark" href="#agro">Browse agro lots</a><a class="btn quiet" href="#contact">Contact us</a></div></div>`;
 const contact = () => `<div class="mhead win"><div class="wrap"><h1>Contact us</h1><p>Ask about a lot, a payment, a delivery or becoming a verified buyer.</p></div></div>
   <div class="wrap page sheet"><div class="split"><form id="contactForm" novalidate><div class="g2">
     <div><label for="cn">Your name</label><input id="cn" autocomplete="name"><p class="err" data-c="cn"></p></div><div><label for="cp">Phone or email</label><input id="cp" autocomplete="email"><p class="err" data-c="cp"></p></div>
@@ -394,7 +442,7 @@ function show(keep) {
   if (!keep) pending = null;
   const views = { home, agro: () => market('agro'), minerals: () => market('minerals'), sell, buying, selling, desk, how, logistics, about, contact, policy, credits };
   main.innerHTML = l ? lot(l) : (views[r] || (() => `<div class="wrap page sheet"><h1>We could not find that page</h1><p>The lot may have been removed when the demo was reset.</p><div class="acts"><a class="btn" href="#agro">Browse lots</a></div></div>`))();
-  if (l) panel(l); if (F[r]) list(r); if (r === 'sell') sellSync(true);
+  if (l) panel(l); if (F[r]) list(r); if (r === 'sell') { catalogue(); items(); }
   if ($('.wheel')) { turn(0); roll(); if (!calm) $('.stretch').classList.add('go'); }
   haul(); main.querySelectorAll('.rise,.strips,.steps,.bar').forEach(e => watcher.observe(e));
   document.title = (main.querySelector('h1')?.textContent && r !== 'home' ? main.querySelector('h1').textContent + ' | ' : '') + 'Earthy Lifeboat';
@@ -419,12 +467,18 @@ const ACT = {
   return: (b, l) => { l.status = 'returned'; save(); show(true); toast(`Lot ${l.id} sent back to the seller.`); },
   turn: b => { turn(+b.dataset.by); roll(); },
   pause: b => { paused = !paused; b.textContent = paused ? 'Play' : 'Pause'; roll(); },
+  mk: b => { Object.assign(draft(), { market: b.dataset.m, group: 0 }); catalogue(); $(`[data-act=mk][data-m=${b.dataset.m}]`).focus(); },
+  grp: b => { draft().group = +b.dataset.i; catalogue(); $(`[data-act=grp][data-i="${b.dataset.i}"]`).focus({ preventScroll: true }); },
+  drop: b => { pick(draft().items[+b.dataset.i].kind, false); catalogue(); $('#yours').focus({ preventScroll: true }); },
+  own: () => { const e = addOwn($('#on').value, $('#ok').value); $('#onErr').textContent = e || ''; if (e) $('#on').focus(); else $('#on').value = ''; },
+  ownFrom: () => { $('#own').open = true; $('#on').value = find.trim().slice(0, 40); $('#ok').value = draft().market === 'agro' ? 'agro' : 'ore'; $('#own').scrollIntoView({ block: 'center' }); $('#ok').focus(); },
   clear: b => { F[b.dataset.m] = { kind: '', state: '', sort: 'soon' }; show(true); },
 };
 addEventListener('click', e => {
   const w = e.target.closest('[data-bowl]'); if (w) { turn(0, +w.dataset.bowl); roll(); }
   const f = e.target.closest('[data-from]'); if (f) { R.from = f.dataset.from; if (+f.dataset.qty < 500) R.t = +f.dataset.qty; }
   const b = e.target.closest('[data-act]'); if (b) ACT[b.dataset.act](b, byId(b.dataset.id)); });
+addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches?.('#sellForm input:not([type=checkbox])')) { e.preventDefault(); if (e.target.id === 'on') ACT.own(); } });
 addEventListener('submit', e => {
   e.preventDefault();
   if (e.target.id === 'sellForm') return sellSubmit();
@@ -441,11 +495,12 @@ addEventListener('submit', e => {
 });
 addEventListener('input', e => {
   const t = e.target;
-  if (t.matches('#calc,#amt,#start,#reserve')) { const n = num(t.value), end = t.selectionStart === t.value.length; if (end) t.value = n ? n.toLocaleString('en-NG') : ''; }
+  if (t.matches('#calc,#amt,[data-k=start],[data-k=reserve]')) { const n = num(t.value), end = t.selectionStart === t.value.length; if (end) t.value = n ? n.toLocaleString('en-NG') : ''; }
   if (t.dataset.h === 't') { R.t = Math.max(1, num(t.value)); haul(false); }
   if (t.id === 'calc') $('#calcOut').innerHTML = split(num(t.value));
   if (t.id === 'rate') { S.rate = +t.value; $('#rateOut').textContent = S.rate + '%'; save(); }
-  if (t.closest('#sellForm') && t.type !== 'file') sellSync(t.name === 'kind');
+  if (t.id === 'find') { find = t.value; catalogue(); }
+  if (t.dataset.it && t.tagName === 'INPUT') { draft().items[t.dataset.it][t.dataset.k] = t.value; sums(); }
 });
 addEventListener('change', e => {
   const t = e.target;
@@ -454,7 +509,11 @@ addEventListener('change', e => {
   if (t.dataset.ship) { const l = byId(t.dataset.id); l.ship = { ...shipOf(l), [t.dataset.ship]: t.value }; save(); const id = t.id; show(true); $('#' + id)?.focus({ preventScroll: true }); }
   if (t.dataset.f) { F[route()][t.dataset.f] = t.value; list(route()); }
   if (t.id === 'rate') show(true);
-  if (t.id === 'photo') { photos.forEach(URL.revokeObjectURL); photos = [...t.files].slice(0, 6).map(f => URL.createObjectURL(f)); $('#photos').innerHTML = photos.map(u => `<img src="${u}" alt="Photo of your goods">`).join(''); }
+  if (t.dataset.kind) pick(t.dataset.kind, t.checked), find || catalogue(), $(`[data-kind="${t.dataset.kind}"]`)?.focus({ preventScroll: true });
+  if (t.dataset.k === 'unit') { draft().items[t.dataset.it].unit = t.value; const id = t.id; items(); $('#' + id).focus({ preventScroll: true }); }
+  if (t.dataset.d) { draft()[t.dataset.d] = t.value; save(); }
+  if (t.dataset.paper) { const d = draft(); d.papers = d.papers.filter(p => p !== t.dataset.paper).concat(t.checked ? t.dataset.paper : []); save(); }
+  if (t.dataset.photo && t.files[0]) { const it = draft().items[t.dataset.photo]; shrink(t.files[0]).then(u => { it.photo = u; items(); }, () => toast('That file could not be read as a photo. Try a JPG or PNG.')); }
 });
 $('#menu').onclick = () => { const o = $('#nav').classList.toggle('open'); $('#menu').setAttribute('aria-expanded', o); };
 $('#nav').addEventListener('click', e => { if (e.target.closest('a')) { $('#nav').classList.remove('open'); $('#menu').setAttribute('aria-expanded', 'false'); } });

@@ -57,7 +57,7 @@ const PAPERS = {
   ore: ['Laboratory assay', 'Proof of source', 'Mineral trading licence'],
   gem: ['Gem test report', 'Proof of source', 'Mineral trading licence'],
 };
-const papersFor = kind => GOODS[kind].gem ? PAPERS.gem : PAPERS[GOODS[kind].market === 'agro' ? 'agro' : 'ore'];
+const papersFor = kind => GOODS[kind].live ? PAPERS.live : GOODS[kind].gem ? PAPERS.gem : PAPERS[GOODS[kind].market === 'agro' ? 'agro' : 'ore'];
 
 const STATES = ['Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno', 'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT Abuja', 'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos', 'Nasarawa', 'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara'];
 
