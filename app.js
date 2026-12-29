@@ -1,4 +1,3 @@
-{
 // ---------- State ----------
 const KEY = 'earthy-lifeboat-v2', $ = s => document.querySelector(s), main = $('#main');
 const STEPS = ['Won', 'Paid', 'Inspected', 'Delivered', 'Seller paid'];
@@ -15,7 +14,7 @@ function load() {
   // Bring sample auctions nobody here has bid on back to life if they ended while the page was closed.
   const now = Date.now();
   s.lots.forEach(l => { if (l.status === 'live' && l.sample && l.ends < now && !l.bids.some(b => b.me)) while (l.ends < now) l.ends += 24 * H; });
-  return s;
+  return upgrade(s);
 }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
@@ -47,7 +46,7 @@ let toastT; function toast(t) { const e = $('#toast'); e.textContent = t; e.clas
 
 // ---------- Home ----------
 const shownIn = m => Object.keys(GOODS).filter(k => GOODS[k].market === m && !GOODS[k].nophoto), AGRO = shownIn('agro'), ROCKS = shownIn('minerals');
-const HOW_MANY = m => CATALOGUE[m].reduce((n, g) => n + g[2].length, 0);
+const HOW_MANY = m => CATALOGUE[m].reduce((n, g) => n + g[2].filter(k => !S.off.goods[k]).length, 0);
 const RIMS = ['#0b7a41', '#d3202a', '#ffc91f', '#121512'];
 let spin = 0, spinT, paused = calm;
 const lotOf = k => live().filter(l => l.kind === k).sort((a, b) => a.ends - b.ends)[0];
@@ -133,10 +132,10 @@ const watcher = new IntersectionObserver(es => es.forEach(e => { if (e.isInterse
 // Sample rates. Replace these with real quotes from transport partners.
 const SHIP = {
   collect: { name: 'Collect it yourself', text: 'Send your own truck to the seller. We weigh the goods and hand them over.', gem: true, cost: () => 0, days: () => 1 },
-  shared: { name: 'Shared truck', text: 'Your bags ride with other loads. Best for small lots of up to 15 tonnes.', max: 15, cost: (km, t) => Math.max(60000, km * t * 88), days: km => Math.ceil(km / 350) + 3 },
-  full: { name: 'Full truck', text: 'A 30-tonne trailer that carries only your goods, door to door.', cost: (km, t) => Math.ceil(t / 30) * (120000 + km * 1650), days: km => Math.ceil(km / 400) + 1 },
-  port: { name: 'Truck to the port', text: 'Full truck to Apapa in Lagos or Onne in Rivers, with port handling for export.', port: true, cost: (km, t) => Math.ceil(t / 30) * (120000 + km * 1650) + t * 14500, days: km => Math.ceil(km / 400) + 4 },
-  courier: { name: 'Insured courier', text: 'Sealed, tracked and insured. For rough gemstones only.', gem: true, only: true, cost: () => 95000, days: () => 2 },
+  shared: { name: 'Shared truck', text: 'Your bags ride with other loads. Best for small lots of up to 15 tonnes.', max: 15, cost: (km, t) => Math.max(60000, km * t * S.set.sharedKm), days: km => Math.ceil(km / 350) + 3 },
+  full: { name: 'Full truck', text: 'A 30-tonne trailer that carries only your goods, door to door.', cost: (km, t) => Math.ceil(t / 30) * (S.set.truckBase + km * S.set.truckKm), days: km => Math.ceil(km / 400) + 1 },
+  port: { name: 'Truck to the port', text: 'Full truck to Apapa in Lagos or Onne in Rivers, with port handling for export.', port: true, cost: (km, t) => Math.ceil(t / 30) * (S.set.truckBase + km * S.set.truckKm) + t * S.set.port, days: km => Math.ceil(km / 400) + 4 },
+  courier: { name: 'Insured courier', text: 'Sealed, tracked and insured. For rough gemstones only.', gem: true, only: true, cost: () => S.set.courier, days: () => 2 },
 };
 const R = { from: 'Kano', to: 'Lagos', t: 30, mode: 'full' };
 const at = s => { const [la, lo] = PLACES[s]; return [(lo - 2.5) * 50, (14.1 - la) * 51]; };
@@ -150,8 +149,10 @@ const haulBox = () => `<div class="haul-box"><div class="map"><svg viewBox="-8 -
 let truckAnim;
 function haul(redraw = true) {
   if (!$('#modes')) return;
-  if (SHIP[R.mode].max < R.t) R.mode = 'full';
-  $('#modes').innerHTML = Object.entries(SHIP).filter(([, m]) => !m.only).map(([k, m]) => { const q = quote(k, R.from, R.to, R.t), off = m.max < R.t; return `<label class="${off ? 'off' : ''}"><input type="radio" name="mode" value="${k}" ${R.mode === k ? 'checked' : ''} ${off ? 'disabled' : ''}><span class="m1"><b>${m.name}</b><span>${m.text}</span></span><span class="m2"><b>${off ? 'Too heavy' : q.cost ? short(q.cost) : 'Free'}</b><span>${off ? `${m.max} tonnes at most` : m.port ? `To ${q.end === 'Lagos' ? 'Apapa' : 'Onne'}, ${q.days} days` : k === 'collect' ? 'You arrange it' : `${q.km} km, ${q.days} days`}</span></span></label>`; }).join('');
+  const on = Object.keys(SHIP).filter(k => !SHIP[k].only && !S.off.ship[k]);
+  if (!on.length) return void ($('#modes').innerHTML = '<p>No delivery service is open right now. Please contact us.</p>');
+  if (!on.includes(R.mode) || SHIP[R.mode].max < R.t) R.mode = on.find(k => !(SHIP[k].max < R.t)) || on[0];
+  $('#modes').innerHTML = Object.entries(SHIP).filter(([k]) => on.includes(k)).map(([k, m]) => { const q = quote(k, R.from, R.to, R.t), off = m.max < R.t; return `<label class="${off ? 'off' : ''}"><input type="radio" name="mode" value="${k}" ${R.mode === k ? 'checked' : ''} ${off ? 'disabled' : ''}><span class="m1"><b>${m.name}</b><span>${m.text}</span></span><span class="m2"><b>${off ? 'Too heavy' : q.cost ? short(q.cost) : 'Free'}</b><span>${off ? `${m.max} tonnes at most` : m.port ? `To ${q.end === 'Lagos' ? 'Apapa' : 'Onne'}, ${q.days} days` : k === 'collect' ? 'You arrange it' : `${q.km} km, ${q.days} days`}</span></span></label>`; }).join('');
   if (!redraw) return;
   const q = quote(R.mode, R.from, R.to, R.t), [x1, y1] = at(R.from), [x2, y2] = at(q.end), mx = (x1 + x2) / 2 - (y2 - y1) * .18, my = (y1 + y2) / 2 + (x2 - x1) * .18, same = R.from === q.end;
   const d = `M${x1} ${y1}Q${mx} ${my} ${x2} ${y2}`, way = $('#way'); way.setAttribute('d', d); $('#way0').setAttribute('d', d);
@@ -168,7 +169,7 @@ const count = l => l.bids.length ? `${l.bids.length} bid${l.bids.length > 1 ? 's
 const stepList = () => `<ol class="steps">${[
   ['The seller lists a lot', 'Photos, test results, a starting price and a private minimum price.'],
   ['We check it', 'Our team confirms the seller, the papers and the goods before bidding opens.'],
-  ['Buyers bid', 'A refundable deposit keeps bids serious. A late bid adds five minutes to the clock.'],
+  ['Buyers bid', 'A refundable deposit keeps bids serious. A late bid adds extra time to the clock.'],
   ['The winner pays into escrow', 'The money is held safely while the goods are inspected and moved.'],
   ['The seller is paid', 'Once delivery is confirmed we take our commission and send the rest.'],
 ].map(([a, b]) => `<li><h3>${a}</h3><p>${b}</p></li>`).join('')}</ol>`;
@@ -221,15 +222,16 @@ function panel(l, bump) {
   const typed = $('#amt')?.value, focus = document.activeElement?.id === 'amt';
   let body;
   if (l.status === 'live' && l.mineAsSeller) body = `<p class="state">This is your lot</p><p class="hint">Sellers cannot bid on their own goods.</p>`;
+  else if (l.status === 'live' && blocked(meBuyer())) body = `<p class="state no">Your buyer account is suspended</p><p class="hint">You cannot place bids. Contact admin to restore it.</p>`;
   else if (l.status === 'live' && pending === l.id) {
     const amt = S.asking;
-    body = `<div class="confirm"><h3>Confirm your bid</h3><dl class="sum" style="margin-top:12px"><div><dt>Your bid per ${g.unit}</dt><dd>${naira(amt)}</dd></div><div><dt>${qty(l)}</dt><dd>${naira(amt * l.qty)}</dd></div><div class="total"><dt>Deposit held now, 5%</dt><dd>${naira(amt * l.qty * .05)}</dd></div></dl>
+    body = `<div class="confirm"><h3>Confirm your bid</h3><dl class="sum" style="margin-top:12px"><div><dt>Your bid per ${g.unit}</dt><dd>${naira(amt)}</dd></div><div><dt>${qty(l)}</dt><dd>${naira(amt * l.qty)}</dd></div><div class="total"><dt>Deposit held now, ${S.set.deposit}%</dt><dd>${naira(amt * l.qty * S.set.deposit / 100)}</dd></div></dl>
       <p class="hint">You get the deposit back if you are outbid. If you win, you must pay for the whole lot.</p><div class="bid"><button class="btn" data-act="confirm" data-id="${l.id}">Place bid of ${naira(amt)}</button><button class="link" data-act="cancel" data-id="${l.id}">Change amount</button></div></div>`;
   } else if (l.status === 'live') body = `<form class="bid" id="bidForm" data-id="${l.id}" novalidate><label for="amt">Your bid per ${g.unit} (₦)</label><input id="amt" inputmode="numeric" autocomplete="off" aria-describedby="amtErr amtHint" value="${least(l).toLocaleString('en-NG')}">
       <div class="quick">${[1, 3, 5].map(n => `<button type="button" data-act="add" data-v="${(top_(l) ? price(l) : l.start) + step(l) * n}">+${short(step(l) * n)}</button>`).join('')}</div><p class="err" id="amtErr" role="alert"></p><p class="hint" id="amtHint">Lowest bid you can place is ${naira(least(l))}.</p><button class="btn">Review bid</button></form>`;
-  else if (l.status === 'review') body = `<p class="state">Waiting for our team to check it</p><p class="hint">Bidding opens once the papers are approved.</p>`;
-  else body = `<p class="state">${l.status === 'unsold' ? 'Not sold. The minimum price was not met.' : mine ? 'You won this lot' : l.status === 'returned' ? 'Sent back to the seller' : 'Sold'}</p>${mine && l.status === 'payment' ? `<div class="bid"><a class="btn" href="#buying">Pay for this lot</a></div>` : ''}`;
-  el.innerHTML = `<div class="panel"><div class="clock"><span>${l.status === 'live' ? 'Closes in' : l.status === 'review' ? 'Not open yet' : 'Auction closed'}</span>${l.status === 'live' ? `<time data-ends="${l.ends}">${left(l.ends - Date.now())}</time>` : ''}</div>
+  else if (l.status === 'review') body = `<p class="state">Waiting for admin to check it</p><p class="hint">Bidding opens once the papers are approved.</p>`;
+  else body = `<p class="state">${l.status === 'unsold' ? 'Not sold. The minimum price was not met.' : l.status === 'paused' ? 'Bidding is paused by admin' : l.status === 'removed' ? 'Removed by admin' : l.status === 'refunded' ? 'Sale cancelled and refunded' : mine ? 'You won this lot' : l.status === 'returned' ? 'Sent back to the seller' : 'Sold'}</p>${mine && l.status === 'payment' ? `<div class="bid"><a class="btn" href="#buying">Pay for this lot</a></div>` : ''}`;
+  el.innerHTML = `<div class="panel"><div class="clock"><span>${l.status === 'live' ? 'Closes in' : l.status === 'review' ? 'Not open yet' : l.status === 'paused' ? 'Paused' : 'Auction closed'}</span>${l.status === 'live' ? `<time data-ends="${l.ends}">${left(l.ends - Date.now())}</time>` : ''}</div>
     <div class="in"><p>${t ? 'Highest bid' : 'Starting price'} per ${g.unit}</p><p class="now num ${bump ? 'bump' : ''}">${naira(price(l))}</p><p class="soft">${naira(total(l))} for the whole lot</p>
     <div aria-live="polite">${l.status === 'live' && !l.mineAsSeller ? `<p class="state ${mine ? 'ok' : l.bids.some(b => b.me) ? 'no' : ''}">${mine ? 'You are the highest bidder' : l.bids.some(b => b.me) ? 'You have been outbid' : met ? 'Minimum price met' : 'Minimum price not met yet'}</p>` : ''}${mine && l.status === 'live' && !met ? '<p class="hint">The seller\'s minimum price has not been met yet.</p>' : ''}</div>
     ${body}
@@ -243,18 +245,21 @@ const num = s => +String(s).replace(/[^\d.]/g, '') || 0;
 // ---------- Auction rules ----------
 function bid(l, amt, who, me) {
   l.bids.push({ who, amt, me: me || undefined, at: Date.now() });
-  if (l.ends - Date.now() < 5 * 60e3) l.ends = Date.now() + 5 * 60e3;   // late bids add five minutes
+  if (l.ends - Date.now() < S.set.lateMin * 60e3) l.ends = Date.now() + S.set.lateMin * 60e3;   // late bids add time
+  note(`${bidName(top_(l))} bid ${naira(amt)} per ${good(l).unit} on ${nameOf(l)}`);
   save(); refresh(l, true);
 }
 function close(l) {
   const t = top_(l);
   l.ends = Math.min(l.ends, Date.now()); l.rate = S.rate; pending = null;
-  l.status = t && t.amt >= l.reserve ? 'payment' : 'unsold';
+  l.closedAt = Date.now(); l.status = t && t.amt >= l.reserve ? 'payment' : 'unsold';
+  note(l.status === 'payment' ? `${bidName(t)} won ${nameOf(l)} for ${naira(total(l))}` : `${nameOf(l).replace('lot', 'Lot')} closed without a sale`);
   save();
   if (t?.me) toast(l.status === 'payment' ? `You won lot ${l.id}. Pay to secure it.` : `Lot ${l.id} closed below the seller's minimum price.`);
 }
 function rival(l) {   // sample bidders, so the page behaves like a real auction
-  const mine = top_(l)?.me, others = ['Bidder 08', 'Bidder 19', 'Bidder 33', 'Bidder 60', 'Bidder 72'].filter(w => w !== top_(l)?.who);
+  const mine = top_(l)?.me, others = ['Bidder 08', 'Bidder 19', 'Bidder 33', 'Bidder 60', 'Bidder 72'].filter(w => w !== top_(l)?.who && !blocked(S.users.find(u => u.alias === w)));
+  if (!others.length) return;
   l.rivals = (l.rivals || 0) + 1;
   bid(l, least(l), others[Math.random() * others.length | 0]);
   if (mine) toast(`You were outbid on lot ${l.id}.`);
@@ -265,6 +270,7 @@ function refresh(l, bump) {
   document.querySelectorAll(`[data-tot="${l.id}"]`).forEach(e => { e.textContent = short(total(l)); });
   if (route() === 'lot-' + l.id && pending !== l.id) panel(l, bump);
   if (route() === 'buying') show(true);
+  if (['admin', 'admin-bids'].includes(route()) && !$('#dlg') && !document.activeElement?.matches('input,select')) show(true);
 }
 
 // ---------- Orders ----------
@@ -272,47 +278,35 @@ const track = l => `<ol class="track">${STEPS.map((s, i) => { const n = STAGE[l.
 const order = (l, line, act) => `<div class="order"><div class="pic">${pic(l.kind, l.photo)}</div><div><h3><a href="#lot-${l.id}">${good(l).name}, ${qty(l)}</a></h3><p class="soft">Lot ${l.id}, ${l.state}</p><p>${line}</p></div><div class="act">${act || ''}</div>${track(l)}</div>`;
 const go = (l, to, text, cls = '') => `<button class="btn small ${cls}" data-act="move" data-id="${l.id}" data-to="${to}">${text}</button>`;
 
-const shipModes = l => Object.entries(SHIP).filter(([, m]) => small(l) ? m.gem : !m.only && !(m.max < tonnes(l)) && !(m.port && good(l).home));
-const shipOf = l => l.ship || { mode: 'collect', to: 'Lagos' };
+const shipModes = l => Object.entries(SHIP).filter(([, m]) => small(l) ? m.gem : !m.only && !(m.max < tonnes(l)) && !(m.port && good(l).home)).filter(([k]) => !S.off.ship[k] || k === l.ship?.mode);
+const shipOf = l => l.ship || { mode: S.off.ship.collect ? shipModes(l)[0]?.[0] || 'collect' : 'collect', to: 'Lagos' };
 const shipCost = l => small(l) ? SHIP[shipOf(l).mode].cost() : quote(shipOf(l).mode, l.state, shipOf(l).to, tonnes(l)).cost;
 function shipPick(l) {
   const s = shipOf(l), c = shipCost(l);
-  return `Pay into escrow within 48 hours. Choose delivery first:</p><div class="g2 ship"><div><label for="sm${l.id}">Delivery</label><select id="sm${l.id}" data-ship="mode" data-id="${l.id}">${shipModes(l).map(([k, m]) => `<option value="${k}" ${s.mode === k ? 'selected' : ''}>${m.name}</option>`).join('')}</select></div>${['shared', 'full', 'courier'].includes(s.mode) ? `<div><label for="st${l.id}">Deliver to</label><select id="st${l.id}" data-ship="to" data-id="${l.id}">${stateList(s.to)}</select></div>` : ''}</div><p>Goods ${naira(total(l))}, delivery ${c ? naira(c) : 'free'}.`;
+  return `Pay into escrow within ${S.set.payHours} hours. Choose delivery first:</p><div class="g2 ship"><div><label for="sm${l.id}">Delivery</label><select id="sm${l.id}" data-ship="mode" data-id="${l.id}">${shipModes(l).map(([k, m]) => `<option value="${k}" ${s.mode === k ? 'selected' : ''}>${m.name}</option>`).join('')}</select></div>${['shared', 'full', 'courier'].includes(s.mode) ? `<div><label for="st${l.id}">Deliver to</label><select id="st${l.id}" data-ship="to" data-id="${l.id}">${stateList(s.to)}</select></div>` : ''}</div><p>Goods ${naira(total(l))}, delivery ${c ? naira(c) : 'free'}.`;
 }
 function buying() {
   const mine = S.lots.filter(l => l.bids.some(b => b.me)), open = mine.filter(l => l.status === 'live'), won = mine.filter(l => top_(l).me && STAGE[l.status]), lost = mine.filter(l => l.status !== 'live' && !won.includes(l));
   const line = { payment: l => shipPick(l), paid: () => 'Payment held. Our inspector is checking the goods.', inspected: l => l.ship?.mode === 'collect' ? 'Goods passed inspection. They are ready for you to collect.' : `Goods passed inspection and are on the way${l.ship ? ` by ${SHIP[l.ship.mode].name.toLowerCase()}` : ''}.`, delivered: () => 'You confirmed delivery. We are paying the seller.', settled: () => 'Complete.' };
   return `<div class="wrap page sheet"><h1>My bids</h1>${mine.length ? '' : `<p>You have not placed a bid yet. Pick a lot, enter a price and it will show up here.</p><div class="acts"><a class="btn" href="#agro">Browse agro lots</a><a class="btn quiet" href="#minerals">Browse raw minerals</a></div>`}
-  ${won.length ? `<h2>Won</h2>${won.map(l => order(l, line[l.status](l), l.status === 'payment' ? go(l, 'paid', `Pay ${short(total(l) + shipCost(l))}`) : l.status === 'inspected' ? go(l, 'delivered', 'Confirm delivery') : l.status === 'paid' || l.status === 'delivered' ? '<a class="link" href="#desk">Continue as our team</a>' : '')).join('')}` : ''}
+  ${won.length ? `<h2>Won</h2>${won.map(l => order(l, line[l.status](l), l.status === 'payment' ? go(l, 'paid', `Pay ${short(total(l) + shipCost(l))}`) : l.status === 'inspected' ? l.issue ? '<p class="no">Admin is looking into it</p>' : `<div class="acts2">${go(l, 'delivered', 'Confirm delivery')}${act('report', l.id, 'Report a problem')}</div>` : l.status === 'paid' || l.status === 'delivered' ? '<a class="link" href="#admin-sales">Continue as admin</a>' : '')).join('')}` : ''}
   ${open.length ? `<h2>Open</h2><ul class="rows">${open.map(l => `<li><div class="pic">${pic(l.kind, l.photo)}</div><div><h3><a href="#lot-${l.id}">${good(l).name}</a></h3><p class="soft">${qty(l)}, ${l.state}</p></div><div><p class="price big">${naira(price(l))} per ${good(l).unit}</p><p class="${top_(l).me ? 'ok' : 'no'}">${top_(l).me ? 'You are the highest bidder' : 'You have been outbid'}</p></div><p class="when">${clock(l)} left</p><a class="btn dark small" href="#lot-${l.id}">${top_(l).me ? 'View lot' : 'Bid again'}</a></li>`).join('')}</ul>` : ''}
-  ${lost.length ? `<h2>Closed</h2><ul class="rows">${lost.map(l => `<li><div class="pic">${pic(l.kind, l.photo)}</div><div><h3>${good(l).name}</h3><p class="soft">Lot ${l.id}</p></div><div><p>${l.status === 'unsold' ? 'Minimum price not met' : 'Sold to another bidder'}</p><p class="soft">Your deposit was returned</p></div></li>`).join('')}</ul>` : ''}</div>`;
+  ${lost.length ? `<h2>Closed</h2><ul class="rows">${lost.map(l => `<li><div class="pic">${pic(l.kind, l.photo)}</div><div><h3>${good(l).name}</h3><p class="soft">Lot ${l.id}</p></div><div><p>${{ unsold: 'Minimum price not met', paused: 'Paused by admin', removed: 'Removed by admin', refunded: 'Cancelled and refunded' + (l.reason ? ': ' + esc(l.reason) : '') }[l.status] || 'Sold to another bidder'}</p><p class="soft">${l.status === 'paused' ? 'Your bid still stands' : l.status === 'refunded' ? 'Your money was returned' : 'Your deposit was returned'}</p></div></li>`).join('')}</ul>` : ''}</div>`;
 }
 
 function selling() {
-  const mine = S.lots.filter(l => l.mineAsSeller).sort((a, b) => b.id - a.id), wait = mine.filter(l => ['review', 'returned'].includes(l.status)), open = mine.filter(l => l.status === 'live'), sold = mine.filter(l => STAGE[l.status]);
+  const mine = S.lots.filter(l => l.mineAsSeller).sort((a, b) => b.id - a.id), wait = mine.filter(l => ['review', 'returned', 'paused'].includes(l.status)), over = mine.filter(l => ['unsold', 'refunded', 'removed'].includes(l.status)), open = mine.filter(l => l.status === 'live'), sold = mine.filter(l => STAGE[l.status]);
   const say = { payment: 'Waiting for the buyer to pay.', paid: 'Buyer has paid into escrow. Keep the goods ready for inspection.', inspected: 'Passed inspection. On the way to the buyer.', delivered: 'Delivered. Your payout is being sent.', settled: 'Paid out.' };
   const row = (l, a, b) => `<li><div class="pic">${pic(l.kind, l.photo)}</div><div><h3><a href="#lot-${l.id}">${good(l).name}</a></h3><p class="soft">${qty(l)}. Lot ${l.id}</p></div>${a}<p class="when">${b}</p></li>`;
   return `<div class="wrap page sheet"><div class="head" style="margin:0"><h1 style="font-size:clamp(31px,4vw,46px)">My lots</h1><a class="btn" href="#sell">Sell a lot</a></div>
-  ${wait.length ? `<h2>Waiting for checks</h2><ul class="rows">${wait.map(l => row(l, `<div><p class="price">${naira(l.start)} starting price</p><p class="soft">${naira(l.reserve)} minimum</p></div>`, l.status === 'returned' ? '<span class="no">Papers needed</span>' : 'With our team')).join('')}</ul>` : ''}
+  ${wait.length ? `<h2>Waiting on admin</h2><ul class="rows">${wait.map(l => row(l, `<div><p class="price">${naira(l.start)} starting price</p><p class="soft">${naira(l.reserve)} minimum</p></div>`, l.status === 'returned' ? `<span class="no">Sent back: ${esc(l.reason || 'papers needed')}</span>` : l.status === 'paused' ? '<span class="no">Paused by admin</span>' : 'With admin')).join('')}</ul>` : ''}
   ${open.length ? `<h2>Open for bids</h2><ul class="rows">${open.map(l => row(l, `<div><p class="price big" data-now="${l.id}">${naira(price(l))} per ${good(l).unit}</p><p class="soft">${count(l)}</p></div>`, `${clock(l)} left`)).join('')}</ul>` : ''}
-  ${sold.length ? `<h2>Sold</h2>${sold.map(l => order(l, `${say[l.status]} You receive <b>${naira(total(l) - fee(l))}</b> after ${l.rate}% commission.`)).join('')}` : ''}</div>`;
-}
-
-function desk() {
-  const q = S.lots.filter(l => l.status === 'review'), run = S.lots.filter(l => STAGE[l.status] && l.status !== 'settled'), done = S.lots.filter(l => l.status === 'settled'), sum = (a, f) => a.reduce((n, l) => n + f(l), 0);
-  const held = run.filter(l => l.status !== 'payment');
-  const act = l => ({ payment: '<p class="soft">Buyer to pay</p>', paid: go(l, 'inspected', 'Pass inspection'), inspected: '<p class="soft">Buyer to confirm delivery</p>', delivered: go(l, 'settled', `Pay seller ${short(total(l) - fee(l))}`) }[l.status]);
-  return `<div class="wrap page sheet"><h1>Our team's desk</h1><p>Approve new lots, move sales along and see what the company has earned.</p>
-  <dl class="figs"><div><dt>Commission earned</dt><dd>${short(sum(done, fee))}</dd></div><div><dt>Commission on the way</dt><dd>${short(sum(run, fee))}</dd></div><div><dt>Held in escrow</dt><dd>${short(sum(held, total))}</dd></div><div><dt>Lots to check</dt><dd>${q.length}</dd></div></dl>
-  <h2>Lots to check</h2>${q.length ? q.map(l => { const miss = papersFor(l.kind).filter(p => !(l.papers || []).includes(p)); return `<div class="queue"><div class="pic">${pic(l.kind, l.photo)}</div><div><h3><a href="#lot-${l.id}">${good(l).name}, ${qty(l)}</a></h3><p class="soft">${esc(l.seller)}, ${l.state}</p><p>Starts at ${naira(l.start)}, minimum ${naira(l.reserve)}</p></div>
-    <ul>${papersFor(l.kind).map(p => `<li><span class="${miss.includes(p) ? 'no' : 'ok'}">${miss.includes(p) ? 'Missing' : 'Received'}</span> ${p}</li>`).join('')}</ul>
-    <div class="do"><button class="btn small" data-act="approve" data-id="${l.id}" ${miss.length ? 'disabled' : ''}>Approve lot</button><button class="btn quiet small" data-act="return" data-id="${l.id}">Send back</button></div></div>`; }).join('') : '<p class="soft">Nothing waiting. New listings from sellers appear here.</p>'}
-  <h2>Sales in progress</h2>${run.length ? run.map(l => order(l, `${naira(total(l))} sale, ${naira(fee(l))} commission${l.ship ? `. ${SHIP[l.ship.mode].name}` : ''}`, act(l))).join('') : '<p class="soft">No sales in progress.</p>'}
-  <h2>Commission rate</h2><div class="rate"><label for="rate" style="margin:0">Taken from each new sale</label><input type="range" id="rate" min="1" max="10" step="0.5" value="${S.rate}"><output id="rateOut" for="rate">${S.rate}%</output></div>
-  <h2>Completed sales</h2><div class="scroll"><table><thead><tr><th>Lot</th><th class="r">Sale</th><th class="r">Commission</th><th class="r">Paid to seller</th></tr></thead><tbody>${done.map(l => `<tr><td>${good(l).name}<br><span class="soft">Lot ${l.id}, ${l.rate}%</span></td><td class="r">${short(total(l))}</td><td class="r"><b>${naira(fee(l))}</b></td><td class="r">${short(total(l) - fee(l))}</td></tr>`).join('')}</tbody></table></div></div>`;
+  ${sold.length ? `<h2>Sold</h2>${sold.map(l => order(l, `${say[l.status]} You receive <b>${naira(total(l) - fee(l))}</b> after ${l.rate}% commission.`)).join('')}` : ''}
+  ${over.length ? `<h2>Closed without a sale</h2><ul class="rows">${over.map(l => row(l, `<div><p>${STATUS[l.status]}</p><p class="soft">${esc(l.reason || 'The minimum price was not met')}</p></div>`, '')).join('')}</ul>` : ''}</div>`;
 }
 
 // ---------- Sell ----------
+const sellerName = () => S.lots.find(l => l.mineAsSeller)?.seller || 'Zaria Road Farms';
 const blank = () => ({ items: [], state: 'Kaduna', days: '3', papers: [], market: 'agro', group: 0 });
 const draft = () => (Array.isArray(S.draft?.items) ? S.draft : S.draft = blank());
 let find = '';
@@ -335,17 +329,17 @@ function sell() {
     <aside class="payout" id="payout" aria-live="polite"></aside></form></div>`;
 }
 function catalogue() {
-  const d = draft(), q = find.trim().toLowerCase(), has = k => d.items.some(i => i.kind === k), mine = Object.keys(S.custom);
+  const d = draft(), q = find.trim().toLowerCase(), has = k => d.items.some(i => i.kind === k), mine = Object.keys(S.custom).filter(k => !S.off.goods[k]);
   const chip = k => `<label class="chip"><input type="checkbox" data-kind="${k}" ${has(k) ? 'checked' : ''}><span>${GOODS[k].name}</span></label>`;
   let body;
   if (q) {
-    const hits = Object.keys(FIND).filter(k => q.split(/\s+/).every(w => FIND[k].includes(w)));
+    const hits = Object.keys(FIND).filter(k => !S.off.goods[k] && q.split(/\s+/).every(w => FIND[k].includes(w)));
     body = `<div class="chips found">${hits.map(chip).join('')}</div>${hits.length ? '' : `<p>We have no product called “${esc(find.trim())}”.</p><button type="button" class="btn dark small" data-act="ownFrom" style="margin-top:10px">Add it as your own product</button>`}`;
   } else {
     const gs = CATALOGUE[d.market], g = gs[d.group] || gs[0], n = ks => ks.filter(has).length, own = mine.filter(k => GOODS[k].market === d.market);
     body = `<div class="which" role="group" aria-label="Type of product">${[['agro', 'Agro products'], ['minerals', 'Earth minerals']].map(([m, t]) => `<button type="button" data-act="mk" data-m="${m}" aria-pressed="${d.market === m}">${t} <span>${HOW_MANY(m)}</span></button>`).join('')}</div>
     <div class="cat"><div class="groups" role="group" aria-label="Category">${gs.map((x, i) => `<button type="button" data-act="grp" data-i="${i}" aria-pressed="${d.group === i}">${x[0]}${n(x[2]) ? `<b>${n(x[2])}</b>` : ''}</button>`).join('')}${own.length ? `<button type="button" data-act="grp" data-i="-1" aria-pressed="${d.group === -1}">Added by you${n(own) ? `<b>${n(own)}</b>` : ''}</button>` : ''}</div>
-    <div class="chips">${(d.group === -1 ? own : g[2]).map(chip).join('')}</div></div>`;
+    <div class="chips">${(d.group === -1 ? own : g[2]).filter(k => !S.off.goods[k]).map(chip).join('')}</div></div>`;
   }
   $('#cat').innerHTML = body;
 }
@@ -371,12 +365,16 @@ function pick(k, on) {
   if (!on) d.items = d.items.filter(i => i.kind !== k);
   items();
 }
+function makeGood(name, type) {
+  const k = 'own-' + S.next++; GOODS[k] = S.custom[k] = { market: type === 'agro' ? 'agro' : 'minerals', name, unit: type === 'gem' ? 'gram' : 'tonne', gem: type === 'gem' || undefined, nophoto: true, group: 'Added by you' }; FIND[k] = name.toLowerCase(); return k;
+}
 function addOwn(name, type) {
   name = name.replace(/[<>&"`]/g, '').replace(/\s+/g, ' ').trim(); if (name.length < 2) return 'Enter the name of the product.';
   name = name[0].toUpperCase() + name.slice(1);
   let k = Object.keys(GOODS).find(x => GOODS[x].name.toLowerCase() === name.toLowerCase());
+  if (S.off.goods[k]) return 'Admin has switched that product off.';
   if (!k) {
-    k = 'own-' + S.next++; GOODS[k] = S.custom[k] = { market: type === 'agro' ? 'agro' : 'minerals', name, unit: type === 'gem' ? 'gram' : 'tonne', gem: type === 'gem' || undefined, nophoto: true, group: 'Added by you' }; FIND[k] = name.toLowerCase();
+    k = makeGood(name, type); note(`${sellerName()} added the product ${name}`);
     Object.assign(draft(), { market: GOODS[k].market, group: -1 });
   }
   find = ''; $('#find').value = ''; pick(k, true); catalogue(); toast(`${name} added to your products.`);
@@ -388,6 +386,7 @@ async function shrink(file) {
 }
 function sellSubmit() {
   const d = draft(), errs = {}; $('#sendErr').textContent = '';
+  if (blocked(S.users.find(u => u.name === sellerName()))) return $('#sendErr').textContent = 'Your seller account is suspended. Contact admin to restore it.';
   if (!d.items.length) { $('#sendErr').textContent = 'Pick at least one product first.'; return $('#find').focus(); }
   d.items.forEach((it, i) => {
     if (!num(it.qty)) errs['qty' + i] = 'Enter the quantity.';
@@ -397,17 +396,17 @@ function sellSubmit() {
   document.querySelectorAll('[data-e]').forEach(e => { e.textContent = errs[e.dataset.e] || ''; $('#' + e.dataset.e).setAttribute('aria-invalid', !!errs[e.dataset.e]); });
   const first = Object.keys(errs)[0]; if (first) return $('#' + first).focus();
   const n = d.items.length;
-  d.items.forEach(it => S.lots.push({ id: S.next++, kind: it.kind, unit: it.unit, photo: it.photo, qty: num(it.qty), state: d.state, seller: 'Zaria Road Farms', start: num(it.start), reserve: num(it.reserve), ends: 0, hours: d.days * 24, specs: it.grade.trim() ? { 'Type or grade': it.grade.trim() } : {}, bids: [], status: 'review', mineAsSeller: true, papers: d.papers.filter(p => papersFor(it.kind).includes(p)) }));
-  S.draft = blank(); save(); toast(`${n > 1 ? n + ' lots' : 'Lot'} sent for checking. Switch to Our team to approve.`); location.hash = 'selling';
+  d.items.forEach(it => S.lots.push({ id: S.next++, kind: it.kind, unit: it.unit, photo: it.photo, qty: num(it.qty), state: d.state, seller: sellerName(), start: num(it.start), reserve: num(it.reserve), ends: 0, hours: d.days * 24, specs: it.grade.trim() ? { 'Type or grade': it.grade.trim() } : {}, bids: [], status: 'review', mineAsSeller: true, papers: d.papers.filter(p => papersFor(it.kind).includes(p)) }));
+  S.draft = blank(); save(); toast(`${n > 1 ? n + ' lots' : 'Lot'} sent for checking. Switch to Admin to approve.`); note(`${sellerName()} listed ${n} new lot${n > 1 ? 's' : ''}`); save(); location.hash = 'selling';
 }
 
 // ---------- How it works ----------
 const how = () => `<div class="wrap page sheet"><h1>How it works</h1><p>One set of rules for every lot, so buyers know what they are getting and sellers know when they will be paid.</p>
   <div class="split" style="margin-top:20px"><div>${stepList()}</div>${calcBox()}</div>
-  <div class="prose" style="margin-top:64px"><div><h3>If you are buying</h3><ul><li>You bid per tonne or per gram, and the whole lot is sold together.</li><li>We hold a refundable 5% deposit when you bid.</li><li>If you win, pay into escrow within 48 hours.</li><li>For minerals, your trading licence must be on file.</li></ul></div>
+  <div class="prose" style="margin-top:64px"><div><h3>If you are buying</h3><ul><li>You bid per tonne or per gram, and the whole lot is sold together.</li><li>We hold a refundable ${S.set.deposit}% deposit when you bid.</li><li>If you win, pay into escrow within ${S.set.payHours} hours.</li><li>For minerals, your trading licence must be on file.</li></ul></div>
   <div><h3>If you are selling</h3><ul><li>Listing is free. We take commission only when a lot sells.</li><li>Your minimum price stays private.</li><li>Our inspector weighs and tests the goods before they leave.</li><li>You are paid once the buyer confirms delivery.</li></ul></div>
   <div><h3>Papers for agro lots</h3><ul>${PAPERS.agro.map(p => `<li>${p}</li>`).join('')}</ul></div><div><h3>Papers for raw minerals</h3><ul>${PAPERS.ore.map(p => `<li>${p}</li>`).join('')}<li>${PAPERS.gem[0]}, for gemstones</li></ul></div></div>
-  <p class="hint" style="margin-top:36px">The ${S.rate}% commission, 5% deposit and 48-hour limit are placeholders for this prototype until the company sets its terms.</p></div>`;
+  <p class="hint" style="margin-top:36px">The ${S.rate}% commission, ${S.set.deposit}% deposit and ${S.set.payHours}-hour limit are placeholders for this prototype until the company sets its terms.</p></div>`;
 
 // ---------- About, contact, policy, credits ----------
 const about = () => `<div class="mhead win tall"><div class="wrap"><h1>We bring Nigerian sellers and buyers to one fair auction</h1><p>Earthy Lifeboat LTD is an interchange for agro commodities and raw minerals. Sellers show what they have, buyers bid for it, and we make sure both sides keep their word.</p></div></div>
@@ -420,11 +419,11 @@ const contact = () => `<div class="mhead win"><div class="wrap"><h1>Contact us</
     <div><label for="cn">Your name</label><input id="cn" autocomplete="name"><p class="err" data-c="cn"></p></div><div><label for="cp">Phone or email</label><input id="cp" autocomplete="email"><p class="err" data-c="cp"></p></div>
     <div class="full"><label for="ct">What is it about?</label><select id="ct"><option>Buying a lot</option><option>Selling a lot</option><option>Payment or escrow</option><option>Delivery</option><option>Becoming a transport partner</option><option>Something else</option></select></div>
     <div class="full"><label for="cm">Message</label><textarea id="cm" rows="6"></textarea><p class="err" data-c="cm"></p></div></div><button class="btn" style="margin-top:18px">Send message</button><p class="hint" id="cDone" role="status"></p></form>
-    <div><h2 style="margin-top:0">Reach us directly</h2><dl class="reach">${[['Phone and WhatsApp', 'Number to be added'], ['Email', 'Address to be added'], ['Office', 'Address to be added'], ['Opening hours', 'Hours to be added']].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div></div></div>`;
+    <div><h2 style="margin-top:0">Reach us directly</h2><dl class="reach">${[['Phone and WhatsApp', S.set.phone || 'Number to be added'], ['Email', S.set.email || 'Address to be added'], ['Office', S.set.office || 'Address to be added'], ['Opening hours', S.set.hours || 'Hours to be added']].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div></div></div>`;
 const RULES = [
   ['Selling', ['You must own the goods or have the right to sell them.', 'Descriptions, photos and test results must match the lot. We remove listings that do not.', 'Once a lot has a bid, you cannot withdraw it or raise the minimum price.', 'Minerals and gemstones need proof of source and a valid licence.']],
-  ['Bidding', ['Every bid is binding. If you win, you must buy the whole lot.', 'We hold a refundable 5% deposit while you are bidding.', 'A bid in the last five minutes adds five minutes to the clock.', 'Sellers may not bid on their own lots, or ask others to.']],
-  ['Payment and commission', ['The winner pays into escrow within 48 hours of the auction closing.', () => `We take ${S.rate}% commission from the winning price. Buyers pay no commission.`, 'The seller is paid after the buyer confirms delivery.', 'A winner who does not pay loses the deposit and may be barred.']],
+  ['Bidding', ['Every bid is binding. If you win, you must buy the whole lot.', () => `We hold a refundable ${S.set.deposit}% deposit while you are bidding.`, () => `A bid in the last ${S.set.lateMin} minutes adds more time to the clock.`, 'Sellers may not bid on their own lots, or ask others to.']],
+  ['Payment and commission', [() => `The winner pays into escrow within ${S.set.payHours} hours of the auction closing.`, () => `We take ${S.rate}% commission from the winning price. Buyers pay no commission.`, 'The seller is paid after the buyer confirms delivery.', 'A winner who does not pay loses the deposit and may be barred.']],
   ['Inspection and delivery', ['We weigh and test goods before they leave the seller.', 'The buyer chooses the delivery option and pays its cost.', 'Report short weight, damage or wrong goods before you confirm delivery.', 'Risk passes to the buyer when delivery is confirmed.']],
   ['Refunds and disputes', ['If goods fail inspection, the buyer gets a full refund.', 'If there is a dispute, the money stays in escrow until it is settled.', 'We review photos, weights and test results from both sides, then decide.', 'Either side may still take the matter to mediation or court.']],
   ['Privacy', ['We collect your name, contact details, ID, company number and licences to verify you.', 'Buyers and sellers see each other\'s details only after a sale is paid.', 'We do not sell your information.', 'You may ask to see, correct or delete your information, as the Nigeria Data Protection Act 2023 allows.']],
@@ -437,34 +436,37 @@ const credits = () => `<div class="wrap page sheet"><h1>Photo credits</h1><p>All
 // ---------- Router ----------
 const route = () => location.hash.slice(1) || 'home';
 function show(keep) {
-  const r = route(), id = r.match(/^lot-(\d+)$/)?.[1], l = id && byId(id);
+  const r = route() === 'desk' ? 'admin' : route(), isAdmin = /^admin(-|$)/.test(r), id = r.match(/^lot-(\d+)$/)?.[1], l = id && byId(id);
   if (r === 'main') return;
   if (!keep) pending = null;
-  const views = { home, agro: () => market('agro'), minerals: () => market('minerals'), sell, buying, selling, desk, how, logistics, about, contact, policy, credits };
-  main.innerHTML = l ? lot(l) : (views[r] || (() => `<div class="wrap page sheet"><h1>We could not find that page</h1><p>The lot may have been removed when the demo was reset.</p><div class="acts"><a class="btn" href="#agro">Browse lots</a></div></div>`))();
+  const views = { home, agro: () => market('agro'), minerals: () => market('minerals'), sell, buying, selling, join, how, logistics, about, contact, policy, credits };
+  document.body.classList.toggle('admin', isAdmin);
+  const y = keep && isAdmin ? scrollY : null, sx = $('.console aside nav')?.scrollLeft;
+  main.innerHTML = isAdmin ? admin(r) : l ? lot(l) : (views[r] || (() => `<div class="wrap page sheet"><h1>We could not find that page</h1><p>The lot may have been removed when the demo was reset.</p><div class="acts"><a class="btn" href="#agro">Browse lots</a></div></div>`))();
+  if (isAdmin) { if (y !== null) scrollTo(0, y); const n = $('.console aside nav'); if (keep) n.scrollLeft = sx; else { const c = n.querySelector('[aria-current]'); if (c) n.scrollLeft = c.offsetLeft - 16; } }
   if (l) panel(l); if (F[r]) list(r); if (r === 'sell') { catalogue(); items(); }
   if ($('.wheel')) { turn(0); roll(); if (!calm) $('.stretch').classList.add('go'); }
   haul(); main.querySelectorAll('.rise,.strips,.steps,.bar').forEach(e => watcher.observe(e));
   document.title = (main.querySelector('h1')?.textContent && r !== 'home' ? main.querySelector('h1').textContent + ' | ' : '') + 'Earthy Lifeboat';
-  document.querySelectorAll('.top a,.roles a').forEach(a => a.getAttribute('href') === '#' + r ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('.top a,.roles a').forEach(a => a.getAttribute('href') === '#' + r || (isAdmin && a.dataset.role === 'admin') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('#nav').classList.remove('open'); $('#menu').setAttribute('aria-expanded', 'false');
   if (!keep) { scrollTo(0, 0); main.focus({ preventScroll: true }); }
 }
 
 // ---------- Events ----------
 const ACT = {
+  ...ADMIN_ACT,
   add: b => { $('#amt').value = (+b.dataset.v).toLocaleString('en-NG'); $('#amtErr').textContent = ''; },
   confirm: (b, l) => {
     pending = null;
+    if (blocked(meBuyer()) || l.status !== 'live') return panel(l);
     if (S.asking < least(l)) { panel(l); $('#amtErr').textContent = `Someone just bid higher. Offer at least ${naira(least(l))}.`; return; }
     const spot = $('[data-act=confirm]'); burst(spot); bid(l, S.asking, 'You', true); toast('Bid placed. You are the highest bidder.');
     if ((l.rivals || 0) < 1) setTimeout(() => { if (l.status === 'live' && top_(l).me && S.lots.includes(l)) rival(l); }, 12000);
   },
   cancel: (b, l) => { pending = null; panel(l); $('#amt').focus(); },
   end: (b, l) => { close(l); panel(l); if (!top_(l).me) toast(`Lot ${l.id} closed.`); },
-  move: (b, l) => { l.status = b.dataset.to; save(); show(true); toast({ paid: 'Payment held in escrow. Our team inspects next.', inspected: 'Inspection passed. The buyer confirms delivery next.', delivered: 'Delivery confirmed. Our team pays the seller next.', settled: `Seller paid. ${naira(fee(l))} commission earned.` }[l.status]); },
-  approve: (b, l) => { l.status = 'live'; l.ends = Date.now() + l.hours * H; save(); show(true); toast(`Lot ${l.id} is open for bids.`); },
-  return: (b, l) => { l.status = 'returned'; save(); show(true); toast(`Lot ${l.id} sent back to the seller.`); },
+  move: (b, l) => { l.status = b.dataset.to; if (l.status === 'paid') l.ship ||= shipOf(l); note({ paid: `${bidName(top_(l))} paid for ${nameOf(l)}`, inspected: `${nameOf(l).replace('lot', 'Lot')} passed inspection`, delivered: `${nameOf(l).replace('lot', 'Lot')} was delivered`, settled: `${l.seller} was paid ${naira(total(l) - fee(l))} for ${nameOf(l)}` }[l.status]); save(); show(true); toast({ paid: 'Payment held in escrow. Admin inspects next.', inspected: 'Inspection passed. The buyer confirms delivery next.', delivered: 'Delivery confirmed. Admin pays the seller next.', settled: `Seller paid. ${naira(fee(l))} commission earned.` }[l.status]); },
   turn: b => { turn(+b.dataset.by); roll(); },
   pause: b => { paused = !paused; b.textContent = paused ? 'Play' : 'Pause'; roll(); },
   mk: b => { Object.assign(draft(), { market: b.dataset.m, group: 0 }); catalogue(); $(`[data-act=mk][data-m=${b.dataset.m}]`).focus(); },
@@ -481,11 +483,15 @@ addEventListener('click', e => {
 addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches?.('#sellForm input:not([type=checkbox])')) { e.preventDefault(); if (e.target.id === 'on') ACT.own(); } });
 addEventListener('submit', e => {
   e.preventDefault();
+  if (e.target.id === 'dlgForm') return answer();
+  if (['setForm', 'ratesForm'].includes(e.target.id)) return saveSettings(e.target);
+  if (e.target.id === 'joinForm') { const v = { name: $('#d-name').value, role: $('#d-role').value, state: $('#d-state').value }, er = addUser(v, 'pending'); if (er) { $('#joinErr').textContent = er; return $('#d-name').focus(); } note(`${clean(v.name)} registered as a ${v.role}`); save(); main.querySelector('.page').innerHTML = `<h2 style="margin-top:0">Thank you, ${esc(clean(v.name))}</h2><p>Your account is waiting for admin to verify it. In this prototype, you can do that yourself in the admin console.</p><div class="acts"><a class="btn" href="#admin-users">Open admin</a><a class="btn quiet" href="#home">Back to home</a></div>`; return; }
   if (e.target.id === 'sellForm') return sellSubmit();
   if (e.target.id === 'contactForm') {
     const need = { cn: 'Enter your name.', cp: 'Enter a phone number or email so we can reply.', cm: 'Write your message.' }; let bad;
     for (const k in need) { const miss = !$('#' + k).value.trim(); $(`[data-c=${k}]`).textContent = miss ? need[k] : ''; if (miss) bad ??= k; }
-    $('#cDone').textContent = bad ? '' : 'This is a prototype, so your message was not sent. On the live site it will go to our team.';
+    if (!bad) { S.messages.unshift({ name: $('#cn').value.trim(), reach: $('#cp').value.trim(), topic: $('#ct').value, text: $('#cm').value.trim(), at: Date.now() }); note(`${$('#cn').value.trim()} sent a message`); save(); e.target.reset(); }
+    $('#cDone').textContent = bad ? '' : 'Message received. In this prototype it goes to the admin console in this browser only.';
     return bad && $('#' + bad).focus();
   }
   const l = byId(e.target.dataset.id), v = num($('#amt').value);
@@ -498,7 +504,7 @@ addEventListener('input', e => {
   if (t.matches('#calc,#amt,[data-k=start],[data-k=reserve]')) { const n = num(t.value), end = t.selectionStart === t.value.length; if (end) t.value = n ? n.toLocaleString('en-NG') : ''; }
   if (t.dataset.h === 't') { R.t = Math.max(1, num(t.value)); haul(false); }
   if (t.id === 'calc') $('#calcOut').innerHTML = split(num(t.value));
-  if (t.id === 'rate') { S.rate = +t.value; $('#rateOut').textContent = S.rate + '%'; save(); }
+  if (t.dataset.af && t.type === 'search') return adminType(t);
   if (t.id === 'find') { find = t.value; catalogue(); }
   if (t.dataset.it && t.tagName === 'INPUT') { draft().items[t.dataset.it][t.dataset.k] = t.value; sums(); }
 });
@@ -508,7 +514,7 @@ addEventListener('change', e => {
   if (t.name === 'mode') { R.mode = t.value; haul(); $(`[name=mode][value=${t.value}]`).focus({ preventScroll: true }); }
   if (t.dataset.ship) { const l = byId(t.dataset.id); l.ship = { ...shipOf(l), [t.dataset.ship]: t.value }; save(); const id = t.id; show(true); $('#' + id)?.focus({ preventScroll: true }); }
   if (t.dataset.f) { F[route()][t.dataset.f] = t.value; list(route()); }
-  if (t.id === 'rate') show(true);
+  adminChange(t);
   if (t.dataset.kind) pick(t.dataset.kind, t.checked), find || catalogue(), $(`[data-kind="${t.dataset.kind}"]`)?.focus({ preventScroll: true });
   if (t.dataset.k === 'unit') { draft().items[t.dataset.it].unit = t.value; const id = t.id; items(); $('#' + id).focus({ preventScroll: true }); }
   if (t.dataset.d) { draft()[t.dataset.d] = t.value; save(); }
@@ -525,7 +531,7 @@ setInterval(() => {
   const now = Date.now(); let ended = false;
   live().forEach(l => { if (l.ends <= now) { close(l); ended = true; } });
   document.querySelectorAll('[data-ends]').forEach(t => { const s = left(t.dataset.ends - now); if (t.textContent !== s) t.textContent = s; });
-  if (ended && !['sell', 'how'].includes(route())) show(true);
+  if (ended && !['sell', 'how', 'contact', 'join'].includes(route()) && !$('#dlg') && !document.activeElement?.matches('.console input,.console select')) show(true);
 }, 1000);
 // Every so often a sample bidder raises a lot you are not involved in.
 setInterval(() => {
@@ -534,4 +540,3 @@ setInterval(() => {
 }, 9000);
 save(); show(); opening();
 addEventListener('resize', () => turn(0));
-}
