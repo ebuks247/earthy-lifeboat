@@ -107,13 +107,13 @@ function sampleLots() {
 
     // Lots further along, so the seller and team screens have something to show.
     L(1036, 'soybean', 40, 'Kaduna', 'Zaria Road Farms', 680000, 720000, -30, { Protein: '37%', Moisture: '11%', 'Foreign matter': '1%', Packing: '100 kg bags', Harvest: '2026' },
-      [['Bidder 14', 680000, 70], ['Bidder 22', 735000, 40], ['Bidder 09', 748000, 31]], { status: 'paid', mineAsSeller: true, rate: 3 }),
+      [['Bidder 14', 680000, 70], ['Bidder 22', 735000, 40], ['Bidder 09', 748000, 31]], { status: 'paid', rate: 3 }),
     L(1031, 'sesame', 20, 'Kaduna', 'Zaria Road Farms', 1400000, 1500000, -190, { Purity: '98.7%', Moisture: '6%', 'Oil content': '51%', Packing: '50 kg PP bags', Harvest: '2026' },
-      [['Bidder 41', 1400000, 230], ['Bidder 08', 1560000, 191]], { status: 'settled', mineAsSeller: true, rate: 3 }),
+      [['Bidder 41', 1400000, 230], ['Bidder 08', 1560000, 191]], { status: 'settled', rate: 3 }),
     L(1029, 'galena', 50, 'Zamfara', 'Gusau Ore Depot', 540000, 570000, -240, { Lead: '60%', Silver: '150 g/t', Size: '0 to 50 mm', Packing: 'Bulk', Origin: 'Zamfara' },
       [['Bidder 45', 540000, 280], ['Bidder 03', 592000, 241]], { status: 'settled', rate: 3 }),
     L(1057, 'sorghum', 35, 'Kaduna', 'Zaria Road Farms', 410000, 440000, 72, { Moisture: '12%', 'Foreign matter': '1.4%', Colour: 'Red', Packing: '100 kg bags', Harvest: '2026' },
-      [], { status: 'review', mineAsSeller: true, hours: 72, papers: ['Quality test report', 'Warehouse or weighbridge note', 'Seller ID and CAC number'] }),
+      [], { status: 'review', hours: 72, papers: ['Quality test report', 'Warehouse or weighbridge note', 'Seller ID and CAC number'] }),
     L(1058, 'lepidolite', 60, 'Kwara', 'Ilorin Stone Yard', 370000, 400000, 72, { 'Li2O': '2.4%', Size: '50 to 100 mm', Packing: '1 tonne bulk bags', Origin: 'Kwara' },
       [], { status: 'review', hours: 72, papers: ['Laboratory assay'] }),
   ];

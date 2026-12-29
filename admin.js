@@ -6,11 +6,11 @@ const SETTINGS = { deposit: 5, payHours: 48, lateMin: 5, truckBase: 120000, truc
 const FIRMS = ['Apapa Grain House', 'Oyingbo Foods', 'Aba Oil Millers', 'Kano Agro Exports', 'Ikeja Feeds', 'Onitsha Commodity Hub', 'Ibadan Produce Buyers', 'Calabar Trading Post', 'Sagamu Processors', 'Warri General Stores', 'Lekki Export Desk', 'Kaduna Mills', 'Enugu Ore Buyers', 'Jos Stone Merchants', 'Maiduguri Traders', 'Benin Cocoa Agents', 'Abuja Metals Desk', 'Epe Food Works', 'Owerri Grain Stores', 'Akure Cocoa House', 'Sokoto Trade Links', 'Uyo Fresh Exports', 'Minna Millers', 'Asaba Agro Supplies', 'Lafia Mineral Buyers', 'Gombe Produce Co'];
 function seedUsers(lots) {
   const day = 24 * H, now = Date.now(), sellers = {}, bidders = new Set(['Bidder 08', 'Bidder 19', 'Bidder 33', 'Bidder 60', 'Bidder 72']);
-  lots.forEach(l => { sellers[l.seller] ||= l.state; l.bids.forEach(b => b.me || bidders.add(b.who)); });
+  lots.forEach(l => { sellers[l.seller] ||= l.state; l.bids.forEach(b => b.me || b.by || bidders.add(b.who)); });
   const states = ['Lagos', 'Kano', 'Rivers', 'Oyo', 'Anambra', 'Kaduna'];
   return [
-    { id: 1, name: 'Lagos Grain House', role: 'buyer', state: 'Lagos', status: 'verified', me: true, at: now - 40 * day },
-    ...Object.entries(sellers).map(([name, state], i) => ({ id: 100 + i, name, role: 'seller', state, status: 'verified', at: now - (12 + i * 3) * day })),
+    { id: 1, name: 'Lagos Grain House', alias: 'Bidder 01', role: 'buyer', state: 'Lagos', status: 'verified', sample: true, at: now - 40 * day },
+    ...Object.entries(sellers).map(([name, state], i) => ({ id: 100 + i, name, role: 'seller', state, status: 'verified', sample: name === 'Zaria Road Farms' || undefined, at: now - (12 + i * 3) * day })),
     ...[...bidders].sort().map((alias, i) => ({ id: 200 + i, name: FIRMS[i % FIRMS.length], alias, role: 'buyer', state: states[i % 6], status: 'verified', at: now - (8 + i * 4) * day })),
     { id: 301, name: 'Funtua Cotton and Grains', role: 'seller', state: 'Katsina', status: 'pending', at: now - 5 * H },
     { id: 302, name: 'Port Harcourt Spice Buyers', role: 'buyer', state: 'Rivers', status: 'pending', at: now - 20 * H },
@@ -18,7 +18,11 @@ function seedUsers(lots) {
 }
 function upgrade(s) {
   s.set = { ...SETTINGS, ...s.set }; s.off ||= { goods: {}, ship: {} }; s.edits ||= {}; s.messages ||= []; s.log ||= [];
-  s.users ||= seedUsers(s.lots);
+  s.users ||= seedUsers(s.lots); s.auth ||= {}; s.drafts ||= {}; delete s.draft;
+  // Saved demos from before there were accounts: hand their bids and lots to the sample buyer and seller.
+  const old = s.users.find(u => u.me); if (old) { delete old.me; old.sample = true; old.alias = 'Bidder 01'; }
+  s.users.forEach(u => { if (u.role === 'seller' && s.lots.some(l => l.mineAsSeller && l.seller === u.name)) u.sample = true; });
+  s.lots.forEach(l => { delete l.mineAsSeller; l.bids.forEach(b => { if (b.me) { delete b.me; b.by = 1; b.who = 'Bidder 01'; } }); });
   for (const k in s.edits) if (GOODS[k]) Object.assign(GOODS[k], s.edits[k]);
   return s;
 }
@@ -26,8 +30,8 @@ function upgrade(s) {
 // ---------- Shared rules ----------
 const clean = t => String(t).replace(/[<>&"`]/g, '').replace(/\s+/g, ' ').trim();
 const note = t => { S.log.unshift({ t, at: Date.now() }); S.log.length = Math.min(S.log.length, 200); };
-const meBuyer = () => S.users.find(u => u.me), sellerUser = l => S.users.find(u => u.role === 'seller' && u.name === l.seller);
-const bidderUser = b => b.me ? meBuyer() : S.users.find(u => u.alias === b.who);
+const sellerUser = l => S.users.find(u => u.role === 'seller' && u.name === l.seller);
+const bidderUser = b => S.users.find(u => b.by ? u.id === b.by : u.alias === b.who);
 const blocked = u => u && u.status !== 'verified';
 const bidName = b => bidderUser(b)?.name || b.who;
 const STATUS = { review: 'To check', returned: 'Sent back', live: 'Live', paused: 'Paused', payment: 'Waiting for payment', paid: 'Paid, to inspect', inspected: 'On the way', delivered: 'Delivered, pay seller', settled: 'Complete', unsold: 'Not sold', refunded: 'Refunded', removed: 'Removed' };
@@ -54,7 +58,7 @@ const lotCell = l => `<a href="#lot-${l.id}">${esc(good(l).name)}</a><small>Lot 
 
 function admin(r) {
   const at = r.slice(6), n = needs(), view = { '': overview, lots: aLots, bids: aBids, sales: aSales, payments: aPayments, delivery: aDelivery, users: aUsers, products: aProducts, messages: aMessages, settings: aSettings, activity: aActivity }[at] || overview;
-  return `<div class="console"><aside><nav aria-label="Admin">${SECTIONS.map(([k, t]) => `<a href="#admin${k && '-' + k}" ${at === k ? 'aria-current="page"' : ''}>${t}${n[k] ? `<b>${n[k]}</b>` : ''}</a>`).join('')}</nav><p>Demo console. It has no sign-in yet, so anyone with the link can open it.</p></aside><div class="desk">${view()}</div></div>`;
+  return `<div class="console"><aside><nav aria-label="Admin">${SECTIONS.map(([k, t]) => `<a href="#admin${k && '-' + k}" ${at === k ? 'aria-current="page"' : ''}>${t}${n[k] ? `<b>${n[k]}</b>` : ''}</a>`).join('')}</nav><p>Prototype login. It keeps this browser's demo tidy, but it is not real security yet.</p></aside><div class="desk">${view()}</div></div>`;
 }
 
 // ---------- Overview ----------
@@ -90,7 +94,7 @@ function aBids() {
   const leading = S.lots.filter(l => ['live', 'paused'].includes(l.status) && l.bids.length);
   return `<h1>Bids</h1><p class="sub">${all.length} bids. Deposits held on leading bids: <b>${short(sum(leading, total) * S.set.deposit / 100)}</b></p>
   <div class="tools">${search('bidQ', 'Find by bidder, product or lot number')}</div>
-  ${table(['Bidder', 'Lot', '>Bid', '>Whole lot', 'When', 'Standing', ''], all.slice(0, 80).map(({ l, b, i, lead }) => `<tr>${td('Bidder', `${esc(bidName(b))}<small>${b.me ? 'Demo buyer' : 'Shown to others as ' + b.who}</small>`)}${td('Lot', lotCell(l))}${td('Bid', `<b>${naira(b.amt)}</b><small>per ${good(l).unit}</small>`, 'r')}${td('Whole lot', short(b.amt * l.qty), 'r')}${td('When', ago(b.at))}${td('Standing', ['live', 'paused'].includes(l.status) ? lead ? `<span class="ok">Leading</span>${b.amt < l.reserve ? '<small>Below minimum</small>' : ''}` : 'Outbid' : lead && STAGE[l.status] ? '<span class="ok">Won</span>' : 'Closed')}${td('', ['live', 'paused'].includes(l.status) ? `<button class="btn quiet red small" data-act="voidBid" data-id="${l.id}" data-i="${i}" data-at="${b.at}">Cancel bid</button>` : '')}</tr>`), 'No bids match.')}`;
+  ${table(['Bidder', 'Lot', '>Bid', '>Whole lot', 'When', 'Standing', ''], all.slice(0, 80).map(({ l, b, i, lead }) => `<tr>${td('Bidder', `${esc(bidName(b))}<small>Shown to others as ${b.who}</small>`)}${td('Lot', lotCell(l))}${td('Bid', `<b>${naira(b.amt)}</b><small>per ${good(l).unit}</small>`, 'r')}${td('Whole lot', short(b.amt * l.qty), 'r')}${td('When', ago(b.at))}${td('Standing', ['live', 'paused'].includes(l.status) ? lead ? `<span class="ok">Leading</span>${b.amt < l.reserve ? '<small>Below minimum</small>' : ''}` : 'Outbid' : lead && STAGE[l.status] ? '<span class="ok">Won</span>' : 'Closed')}${td('', ['live', 'paused'].includes(l.status) ? `<button class="btn quiet red small" data-act="voidBid" data-id="${l.id}" data-i="${i}" data-at="${b.at}">Cancel bid</button>` : '')}</tr>`), 'No bids match.')}`;
 }
 
 // ---------- Sales ----------
@@ -128,7 +132,7 @@ function aUsers() {
   const name = { verified: '<span class="ok">Verified</span>', pending: '<span class="pill review">To verify</span>', suspended: '<span class="no">Suspended</span>' };
   return `<div class="top-row"><h1>Buyers and sellers</h1><button class="btn" data-act="newUser">Add an account</button></div>
   <div class="tools">${seg('role', [['all', 'All'], ['buyer', 'Buyers'], ['seller', 'Sellers'], ['pending', 'To verify', needs().users], ['suspended', 'Suspended']])}${search('userQ', 'Find by name or state')}</div>
-  ${table(['Name', 'Type', 'State', 'Business', 'Status', 'Actions'], us.map(u => `<tr>${td('Name', `<b>${esc(u.name)}</b><small>${u.me ? 'Demo buyer on this site' : u.name === 'Zaria Road Farms' ? 'Demo seller on this site' : u.alias ? 'Shown to others as ' + u.alias : 'Joined ' + ago(u.at).toLowerCase()}</small>`)}${td('Type', u.role === 'buyer' ? 'Buyer' : 'Seller')}${td('State', u.state)}${td('Business', deals(u))}${td('Status', name[u.status])}${td('Actions', `<div class="acts2">${u.status === 'pending' ? act('verify', u.id, 'Verify', '') + act('dropUser', u.id, 'Decline', 'quiet red') : u.status === 'suspended' ? act('verify', u.id, 'Restore', 'dark') : act('suspend', u.id, 'Suspend', 'quiet red')}${act('editUser', u.id, 'Edit')}</div>`)}</tr>`), 'No accounts match.')}`;
+  ${table(['Name', 'Type', 'State', 'Business', 'Status', 'Actions'], us.map(u => `<tr>${td('Name', `<b>${esc(u.name)}</b><small>${u.reach ? esc(u.reach) : u.sample ? 'Sample account' : u.alias ? 'Shown to others as ' + u.alias : 'Joined ' + ago(u.at).toLowerCase()}</small>`)}${td('Type', u.role === 'buyer' ? 'Buyer' : 'Seller')}${td('State', u.state)}${td('Business', deals(u))}${td('Status', name[u.status])}${td('Actions', `<div class="acts2">${u.status === 'pending' ? act('verify', u.id, 'Verify', '') + act('dropUser', u.id, 'Decline', 'quiet red') : u.status === 'suspended' ? act('verify', u.id, 'Restore', 'dark') : act('suspend', u.id, 'Suspend', 'quiet red')}${act('editUser', u.id, 'Edit')}${u.reach ? act('newPass', u.id, 'New password') : ''}</div>`)}</tr>`), 'No accounts match.')}`;
 }
 
 // ---------- Products ----------
@@ -160,7 +164,7 @@ function ask({ title, text = '', body = '', button, danger }, done) {
   d.innerHTML = `<form id="dlgForm" novalidate><h2 id="dlgT">${title}</h2>${text ? `<p>${text}</p>` : ''}${body}<p class="err" id="dlgErr" role="alert"></p><div class="acts"><button class="btn ${danger ? 'danger' : ''}">${button}</button><button type="button" class="btn quiet" data-act="shut">Cancel</button></div></form>`;
   document.body.append(d); onAnswer = done; d.addEventListener('close', () => d.remove()); d.showModal();
 }
-function answer() { const v = {}; document.querySelectorAll('#dlgForm [name]').forEach(i => v[i.name] = i.type === 'checkbox' ? i.checked : i.value.trim()); const e = onAnswer(v); if (e) return $('#dlgErr').textContent = e; $('#dlg')?.close(); save(); show(true); }
+async function answer() { const v = {}; document.querySelectorAll('#dlgForm [name]').forEach(i => v[i.name] = i.type === 'checkbox' ? i.checked : i.value.trim()); const e = await onAnswer(v); if (e) return $('#dlgErr').textContent = e; $('#dlg')?.close(); save(); show(true); }
 const box = (name, label, value = '', extra = '') => `<div><label for="d-${name}">${label}</label><input id="d-${name}" name="${name}" value="${esc(value)}" autocomplete="off" ${extra}></div>`;
 const why = (label = 'Reason, shown to the seller') => `<div style="margin-top:14px">${box('why', label, '', 'maxlength="120"')}</div>`;
 const pickOf = (name, label, opts) => `<div><label for="d-${name}">${label}</label><select id="d-${name}" name="${name}">${opts}</select></div>`;
@@ -184,7 +188,7 @@ const ADMIN_ACT = {
   newLot: () => ask({ title: 'Add a lot for a seller', body: `<div class="g2">${pickOf('seller', 'Seller', S.users.filter(u => u.role === 'seller' && u.status === 'verified').map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join(''))}<div><label for="d-prod">Product</label><input id="d-prod" name="prod" list="goodsList" autocomplete="off"><datalist id="goodsList">${Object.entries(GOODS).filter(([k]) => !S.off.goods[k]).map(([, g]) => `<option value="${esc(g.name)}">`).join('')}</datalist></div>${box('qty', 'Quantity', '', 'inputmode="decimal"')}${pickOf('unit', 'Sold by', '<option value="">Usual unit</option>' + Object.keys(UNITS).map(u => `<option>${u}</option>`).join(''))}${box('start', 'Starting price per unit (₦)', '', 'inputmode="numeric"')}${box('reserve', 'Minimum price per unit (₦)', '', 'inputmode="numeric"')}${pickOf('days', 'Open for', [1, 3, 5, 7].map(n => `<option value="${n}" ${n === 3 ? 'selected' : ''}>${n} day${n > 1 ? 's' : ''}</option>`).join(''))}</div><label class="chk"><input type="checkbox" name="papers" id="d-papers">I have checked the goods and all their papers</label>`, button: 'Add lot' }, v => {
     const k = Object.keys(GOODS).find(x => GOODS[x].name.toLowerCase() === v.prod.toLowerCase()), u = S.users.find(x => x.id === +v.seller), s = num(v.start), r = num(v.reserve);
     if (!u) return 'Choose a verified seller.'; if (!k) return 'Choose a product from the list.'; if (!num(v.qty)) return 'Enter the quantity.'; if (!s) return 'Enter a starting price.'; if (r < s) return 'The minimum must be at or above the starting price.';
-    const l = { id: S.next++, kind: k, unit: v.unit || undefined, qty: num(v.qty), state: u.state, seller: u.name, start: s, reserve: r, hours: v.days * 24, ends: Date.now() + v.days * 24 * H, specs: {}, bids: [], status: v.papers ? 'live' : 'review', papers: v.papers ? [...papersFor(k)] : [], mineAsSeller: u.name === 'Zaria Road Farms' || undefined };
+    const l = { id: S.next++, kind: k, unit: v.unit || undefined, qty: num(v.qty), state: u.state, seller: u.name, start: s, reserve: r, hours: v.days * 24, ends: Date.now() + v.days * 24 * H, specs: {}, bids: [], status: v.papers ? 'live' : 'review', papers: v.papers ? [...papersFor(k)] : [] };
     S.lots.push(l); AF.lots = 'all'; note(`Admin added ${nameOf(l)} for ${u.name}`); toast(v.papers ? `Lot ${l.id} is open for bids.` : `Lot ${l.id} is waiting in To check.`);
   }),
   voidBid: (b, l) => { const x = l.bids.find(y => y.at === +b.dataset.at); if (!x) return; ask({ title: 'Cancel this bid?', text: `${esc(bidName(x))} bid ${naira(x.amt)} per ${good(l).unit} on lot ${l.id}. Their deposit is returned and the next highest bid stands.`, body: why('Reason, kept in the activity record'), button: 'Cancel bid', danger: true }, v => { if (!v.why) return 'Write a reason.'; l.bids = l.bids.filter(y => y !== x); note(`Admin cancelled ${bidName(x)}'s bid on ${nameOf(l)}: ${v.why}`); }); },
@@ -196,21 +200,17 @@ const ADMIN_ACT = {
   dropUser: b => { const u = S.users.find(x => x.id === +b.dataset.id); ask({ title: `Decline ${esc(u.name)}?`, text: 'Their application is removed. They can apply again.', button: 'Decline', danger: true }, () => { S.users = S.users.filter(x => x !== u); note(`Admin declined ${u.name}`); }); },
   suspend: b => { const u = S.users.find(x => x.id === +b.dataset.id), open = S.lots.filter(l => l.status === 'live' && l.seller === u.name); ask({ title: `Suspend ${esc(u.name)}?`, text: u.role === 'seller' ? `They cannot list goods, and their ${open.length} live lot${open.length === 1 ? '' : 's'} will be paused.` : 'They cannot place new bids. Bids they have already made stay until you cancel them.', body: why('Reason, kept in the activity record'), button: 'Suspend', danger: true }, v => { if (!v.why) return 'Write a reason.'; u.status = 'suspended'; if (u.role === 'seller') open.forEach(l => { l.remain = l.ends - Date.now(); l.status = 'paused'; }); note(`Admin suspended ${u.name}: ${v.why}`); }); },
   editUser: b => { const u = S.users.find(x => x.id === +b.dataset.id); ask({ title: 'Edit account', body: `<div class="g2">${box('name', 'Name', u.name, 'maxlength="50"')}${pickOf('state', 'State', stateList(u.state))}</div>`, button: 'Save changes' }, v => { const n = clean(v.name); if (n.length < 2) return 'Enter a name.'; if (S.users.some(x => x !== u && x.name.toLowerCase() === n.toLowerCase())) return 'Another account has that name.'; if (u.role === 'seller') S.lots.forEach(l => { if (l.seller === u.name) l.seller = n; }); note(`Admin edited ${u.name}`); u.name = n; u.state = v.state; }); },
-  newUser: () => ask({ title: 'Add an account', body: accountFields() + '<label class="chk"><input type="checkbox" name="ok" id="d-ok">I have checked their ID and company papers</label>', button: 'Add account' }, v => { const e = addUser(v, v.ok ? 'verified' : 'pending'); if (!e) { AF.role = 'all'; note(`Admin added ${clean(v.name)}`); toast(`${clean(v.name)} added.`); } return e; }),
+  newUser: () => ask({ title: 'Add an account', body: `<div class="g2">${box('name', 'Business or full name', '', 'maxlength="50"')}${pickOf('role', 'Type', '<option value="seller">Seller</option><option value="buyer">Buyer</option>')}${box('reach', 'Phone number or email')}${pickOf('state', 'State', stateList('Lagos'))}${box('pw', 'First password, to give them', '', 'maxlength="60"')}</div><label class="chk"><input type="checkbox" name="ok" id="d-ok">I have checked their ID and company papers</label>`, button: 'Add account' }, async v => { if (clean(v.name).length < 2) return 'Enter a name.'; if (!goodReach(v.reach)) return 'Enter an 11-digit phone number or an email address.'; if (S.users.some(u => u.role === v.role && u.reach && reachKey(u.reach) === reachKey(v.reach))) return `There is already a ${v.role} with that phone number or email.`; if (v.pw.length < 8) return 'Use at least 8 characters for the password.'; const e = addUser(v, v.ok ? 'verified' : 'pending', await makeKey(v.pw)); if (!e) { AF.role = 'all'; note(`Admin added ${clean(v.name)}`); toast(`${clean(v.name)} can now log in.`); } return e; }),
+  newPass: b => { const u = S.users.find(x => x.id === +b.dataset.id); ask({ title: `New password for ${esc(u.name)}`, text: 'Give it to them yourself. They can change it under My account.', body: `<div style="margin-top:14px">${box('pw', 'New password', '', 'maxlength="60"')}</div>`, button: 'Set password' }, async v => { if (v.pw.length < 8) return 'Use at least 8 characters.'; u.key = await makeKey(v.pw); note(`Admin set a new password for ${u.name}`); toast(`New password set for ${u.name}.`); }); },
   newProduct: () => ask({ title: 'Add a product', body: `<div class="g2">${box('name', 'Product name', '', 'maxlength="40"')}${pickOf('type', 'Kind', '<option value="agro">Agro product</option><option value="ore">Mineral or ore</option><option value="gem">Rough gemstone</option>')}</div>`, button: 'Add product' }, v => { const n = clean(v.name); if (n.length < 2) return 'Enter a product name.'; if (Object.values(GOODS).some(g => g.name.toLowerCase() === n.toLowerCase())) return 'That product is already on the list.'; makeGood(n, v.type); AF.group = 'own'; AF.prodQ = ''; note(`Admin added the product ${n}`); toast(`Sellers can now list ${n}.`); }),
   mail: b => { const m = S.messages[+b.dataset.id]; m.done = !m.done; save(); show(true); },
   report: (b, l) => ask({ title: 'Report a problem', text: 'The money stays in escrow until admin decides.', body: why('What is wrong with the goods or delivery?'), button: 'Send report' }, v => { if (!v.why) return 'Describe the problem.'; l.issue = v.why; note(`${bidName(top_(l))} reported a problem on ${nameOf(l)}`); toast('Reported. Admin will look into it.'); }),
 };
-const accountFields = () => `<div class="g2">${box('name', 'Business or full name', '', 'maxlength="50"')}${pickOf('role', 'They want to', '<option value="seller">Sell</option><option value="buyer">Buy</option>')}${pickOf('state', 'State', stateList('Lagos'))}</div>`;
-function addUser(v, status) {
+function addUser(v, status, key) {
   const name = clean(v.name); if (name.length < 2) return 'Enter a name.';
   if (S.users.some(u => u.name.toLowerCase() === name.toLowerCase())) return 'There is already an account with that name.';
-  const id = S.next++; S.users.push({ id, name, role: v.role, state: v.state, status, at: Date.now(), alias: v.role === 'buyer' ? 'Bidder ' + id : undefined });
+  const id = S.next++; S.users.push({ id, name, reach: (v.reach || '').trim(), key, role: v.role, state: v.state, status, at: Date.now(), alias: v.role === 'buyer' ? 'Bidder ' + id : undefined });
 }
-
-// ---------- Register page, for new buyers and sellers ----------
-const join = () => `<div class="mhead win"><div class="wrap"><h1>Open an account</h1><p>Register to buy or sell. We check every account before it can trade.</p></div></div>
-  <div class="wrap page sheet"><form id="joinForm" novalidate style="max-width:760px">${accountFields().replace('They want to', 'I want to')}<p class="err" id="joinErr" role="alert"></p><button class="btn" style="margin-top:18px">Register</button><p class="hint">Have your ID and CAC number ready. Mineral traders also need a licence.</p></form></div>`;
 
 // Fields in the console that save as soon as they change.
 function adminChange(t) {

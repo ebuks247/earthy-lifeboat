@@ -11,7 +11,7 @@ Open `index.html` in a browser. Nothing to install.
 
 ## Walk through one full sale
 
-1. Open any lot, enter a bid and confirm it. A sample bidder will outbid you after about 12 seconds; bid again.
+1. Log in as a buyer (register, or use the sample buyer), open any lot, enter a bid and confirm it. A sample bidder will outbid you after about 12 seconds; bid again.
 2. Choose "close this auction now", then choose delivery and pay in **My bids**.
 3. Switch to **Admin** (top strip), open **Sales** and pass the inspection.
 4. Switch to **Buyer** and confirm delivery.
@@ -19,9 +19,15 @@ Open `index.html` in a browser. Nothing to install.
 
 To see the seller side, use **Sell a lot**: tick products or add your own, then approve it in **Admin**, under **Lots**.
 
+## Register and log in
+
+Buyers and sellers register and log in separately (`#login`). Admin logs in at `#admin-login`; the first person to open it in a browser creates that browser's admin login. No password is stored in this repo.
+
+**This is a model of the screens, not real security.** Accounts live only in the visitor's browser. Before launch, move them to a server: `auth.js` marks what to replace.
+
 ## Admin console
 
-Open **Admin** in the top strip, or go to `#admin`. It has no sign-in and saves only in the browser it is used in. Both need a server and a database before launch.
+Open **Admin** in the top strip, or go to `#admin`. It saves only in the browser it is used in, and needs a server and a database before launch.
 
 ## Files
 
@@ -31,6 +37,7 @@ Open **Admin** in the top strip, or go to `#admin`. It has no sign-in and saves 
 | `styles.css` | Colours, type and layout (colours are at the top) |
 | `data.js` | Sample lots, commodity list and required papers |
 | `catalogue.js` | Every product a seller can pick, by category, with local names, units and export limits |
+| `auth.js` | Register, log in and account pages |
 | `admin.js` | The admin console: lots, bids, sales, payments, delivery, accounts, products, messages, settings and activity |
 | `app.js` | Screens and auction rules |
 | `backdrop.js` | The moving green, black, red, yellow and white background |
@@ -39,7 +46,7 @@ Open **Admin** in the top strip, or go to `#admin`. It has no sign-in and saves 
 
 ## After changing a file
 
-Raise the number in `?v=7` in `index.html` so returning visitors get the new version straight away.
+Raise the number in `?v=9` in `index.html` so returning visitors get the new version straight away.
 
 ## Photo licences
 

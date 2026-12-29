@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Buy and sell Nigerian seeds, grains, solid minerals and gemstones by auction.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%2306321f'/%3E%3Cpath d='M5 22h30c-1 8-6 12-15 12S6 30 5 22Z' fill='%23ffc91f'/%3E%3Cellipse cx='13' cy='15' rx='4' ry='5.5' fill='%23fff'/%3E%3Cellipse cx='27' cy='15' rx='4' ry='5.5' fill='%23fff'/%3E%3Cpath d='m20 5 5 6-5 8-5-8Z' fill='%23fff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <canvas id="backdrop" aria-hidden="true"></canvas>
@@ -30,6 +30,7 @@
       <span>Earthy Lifeboat <em>admin</em></span>
     </a>
     <button class="menu" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+    <button class="btn quiet small" id="adminOut" data-act="logout" data-role="admin" hidden>Log out</button>
     <nav id="nav" aria-label="Main">
       <a href="#agro">Agro</a>
       <a href="#minerals">Raw minerals</a>
@@ -37,7 +38,7 @@
       <a href="#how">How it works</a>
       <a href="#about">About us</a>
       <a href="#contact">Contact us</a>
-      <a href="#buying">My bids</a>
+      <a href="#login" id="acctLink">Log in</a>
       <a class="btn" href="#sell">Sell a lot</a>
     </nav>
   </div>
@@ -50,8 +51,9 @@
       <strong>Earthy Lifeboat LTD</strong>
       <p>An auction marketplace for Nigerian agro commodities and raw minerals.</p>
     </div>
-    <nav aria-label="Trade"><a href="#agro">Agro market</a><a href="#minerals">Raw minerals</a><a href="#sell">Sell a lot</a><a href="#join">Open an account</a><a href="#logistics">Logistics choices</a></nav>
+    <nav aria-label="Trade"><a href="#agro">Agro market</a><a href="#minerals">Raw minerals</a><a href="#sell">Sell a lot</a><a href="#logistics">Logistics choices</a></nav>
     <nav aria-label="Company"><a href="#about">About us</a><a href="#contact">Contact us</a><a href="#policy">Policy</a><a href="#credits">Photo credits</a></nav>
+    <nav aria-label="Accounts"><a href="#buyer-login">Buyer login</a><a href="#seller-login">Seller login</a><a href="#login">Register</a><a href="#admin-login">Admin login</a></nav>
     <div>
       <p>This is a design prototype. Lots, sellers, bidders and prices are made up.</p>
       <button class="link" id="reset">Reset the demo</button>
@@ -59,10 +61,11 @@
   </div>
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="backdrop.js?v=7"></script>
-<script src="data.js?v=7"></script>
-<script src="catalogue.js?v=7"></script>
-<script src="admin.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="backdrop.js?v=9"></script>
+<script src="data.js?v=9"></script>
+<script src="catalogue.js?v=9"></script>
+<script src="admin.js?v=9"></script>
+<script src="auth.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

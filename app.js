@@ -13,10 +13,10 @@ function load() {
   s.lots = s.lots.filter(l => GOODS[l.kind]);
   // Bring sample auctions nobody here has bid on back to life if they ended while the page was closed.
   const now = Date.now();
-  s.lots.forEach(l => { if (l.status === 'live' && l.sample && l.ends < now && !l.bids.some(b => b.me)) while (l.ends < now) l.ends += 24 * H; });
+  s.lots.forEach(l => { if (l.status === 'live' && l.sample && l.ends < now && !l.bids.some(b => (b.me || b.by))) while (l.ends < now) l.ends += 24 * H; });
   // Sample auctions that ran out in an old tab, with nobody here involved, start again so the demo is never empty.
   const fresh = sampleLots();
-  s.lots = s.lots.map(l => l.sample && ['payment', 'unsold'].includes(l.status) && !l.byAdmin && !l.bids.some(b => b.me) && now - l.ends > 6 * H ? fresh.find(f => f.id === l.id && f.status === 'live') || l : l);
+  s.lots = s.lots.map(l => l.sample && ['payment', 'unsold'].includes(l.status) && !l.byAdmin && !l.bids.some(b => (b.me || b.by)) && now - l.ends > 6 * H ? fresh.find(f => f.id === l.id && f.status === 'live') || l : l);
   return upgrade(s);
 }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
@@ -62,6 +62,7 @@ function home() {
         <h1 class="stretch">Nigeria's harvest, sold to the highest bidder</h1>
         <p>Cocoa, cashew, sesame, ginger and more, straight from farmers and traders. Verified buyers bid until the clock runs out.</p>
         <div class="acts"><a class="btn" href="#agro">See live auctions</a><a class="btn quiet" href="#sell">Sell your produce</a></div>
+        ${signedIn('buyer') || signedIn('seller') ? '' : '<p class="free">Look around freely. You only need an account to bid or sell. <a href="#login">Log in or register</a></p>'}
       </div>
       <div class="wheel" role="group" aria-label="Ten products we trade">
         <div class="ring">${AGRO.map((k, i) => `<button class="bowl" data-bowl="${i}" style="--rim:${RIMS[i % 4]}" aria-label="Show ${GOODS[k].name}"><span>${pic(k).replace('loading="lazy" ', '')}</span></button>`).join('')}</div>
@@ -171,8 +172,8 @@ const logistics = () => `<div class="haul win page-top"><div class="wrap"><div c
 const count = l => l.bids.length ? `${l.bids.length} bid${l.bids.length > 1 ? 's' : ''}` : 'No bids yet';
 const stepList = () => `<ol class="steps">${[
   ['The seller lists a lot', 'Photos, test results, a starting price and a private minimum price.'],
-  ['We check it', 'Our team confirms the seller, the papers and the goods before bidding opens.'],
-  ['Buyers bid', 'A refundable deposit keeps bids serious. A late bid adds extra time to the clock.'],
+  ['We check it', 'Our team confirms the seller, the papers and the goods before bidding opens. Then anyone can view the lot.'],
+  ['Buyers bid', 'Registered buyers log in and bid. A refundable deposit keeps bids serious. A late bid adds extra time to the clock.'],
   ['The winner pays into escrow', 'The money is held safely while the goods are inspected and moved.'],
   ['The seller is paid', 'Once delivery is confirmed we take our commission and send the rest.'],
 ].map(([a, b]) => `<li><h3>${a}</h3><p>${b}</p></li>`).join('')}</ol>`;
@@ -221,11 +222,12 @@ function lot(l) {
 }
 function panel(l, bump) {
   const el = $('#panel'); if (!el) return;
-  const g = good(l), t = top_(l), mine = t?.me, met = price(l) >= l.reserve && !!t;
+  const g = good(l), t = top_(l), mine = isMe(t), met = price(l) >= l.reserve && !!t;
   const typed = $('#amt')?.value, focus = document.activeElement?.id === 'amt';
   let body;
-  if (l.status === 'live' && l.mineAsSeller) body = `<p class="state">This is your lot</p><p class="hint">Sellers cannot bid on their own goods.</p>`;
-  else if (l.status === 'live' && blocked(meBuyer())) body = `<p class="state no">Your buyer account is suspended</p><p class="hint">You cannot place bids. Contact admin to restore it.</p>`;
+  if (l.status === 'live' && isMine(l)) body = `<p class="state">This is your lot</p><p class="hint">Sellers cannot bid on their own goods.</p>`;
+  else if (l.status === 'live' && !signedIn('buyer')) body = `<div class="bid"><p class="state">You need a buyer account to bid</p><p class="hint" style="margin:0 0 4px">Anyone can view this lot. Log in, or register if you are new.</p><a class="btn" href="#buyer-login" data-after="lot-${l.id}">Log in</a><a class="btn quiet" href="#buyer-register" data-after="lot-${l.id}">Register as a buyer</a></div>`;
+  else if (l.status === 'live' && blocked(signedIn('buyer'))) body = signedIn('buyer').status === 'pending' ? `<p class="state no">Your account is waiting to be verified</p><p class="hint">You can bid as soon as admin has checked it.</p>` : `<p class="state no">Your buyer account is suspended</p><p class="hint">You cannot place bids. Contact admin to restore it.</p>`;
   else if (l.status === 'live' && pending === l.id) {
     const amt = S.asking;
     body = `<div class="confirm"><h3>Confirm your bid</h3><dl class="sum" style="margin-top:12px"><div><dt>Your bid per ${g.unit}</dt><dd>${naira(amt)}</dd></div><div><dt>${qty(l)}</dt><dd>${naira(amt * l.qty)}</dd></div><div class="total"><dt>Deposit held now, ${S.set.deposit}%</dt><dd>${naira(amt * l.qty * S.set.deposit / 100)}</dd></div></dl>
@@ -236,18 +238,18 @@ function panel(l, bump) {
   else body = `<p class="state">${l.status === 'unsold' ? 'Not sold. The minimum price was not met.' : l.status === 'paused' ? 'Bidding is paused by admin' : l.status === 'removed' ? 'Removed by admin' : l.status === 'refunded' ? 'Sale cancelled and refunded' : mine ? 'You won this lot' : l.status === 'returned' ? 'Sent back to the seller' : 'Sold'}</p>${mine && l.status === 'payment' ? `<div class="bid"><a class="btn" href="#buying">Pay for this lot</a></div>` : ''}`;
   el.innerHTML = `<div class="panel"><div class="clock"><span>${l.status === 'live' ? 'Closes in' : l.status === 'review' ? 'Not open yet' : l.status === 'paused' ? 'Paused' : 'Auction closed'}</span>${l.status === 'live' ? `<time data-ends="${l.ends}">${left(l.ends - Date.now())}</time>` : ''}</div>
     <div class="in"><p>${t ? 'Highest bid' : 'Starting price'} per ${g.unit}</p><p class="now num ${bump ? 'bump' : ''}">${naira(price(l))}</p><p class="soft">${naira(total(l))} for the whole lot</p>
-    <div aria-live="polite">${l.status === 'live' && !l.mineAsSeller ? `<p class="state ${mine ? 'ok' : l.bids.some(b => b.me) ? 'no' : ''}">${mine ? 'You are the highest bidder' : l.bids.some(b => b.me) ? 'You have been outbid' : met ? 'Minimum price met' : 'Minimum price not met yet'}</p>` : ''}${mine && l.status === 'live' && !met ? '<p class="hint">The seller\'s minimum price has not been met yet.</p>' : ''}</div>
+    <div aria-live="polite">${l.status === 'live' && !isMine(l) ? `<p class="state ${mine ? 'ok' : l.bids.some(isMe) ? 'no' : ''}">${mine ? 'You are the highest bidder' : l.bids.some(isMe) ? 'You have been outbid' : met ? 'Minimum price met' : 'Minimum price not met yet'}</p>` : ''}${mine && l.status === 'live' && !met ? '<p class="hint">The seller\'s minimum price has not been met yet.</p>' : ''}</div>
     ${body}
-    <div class="hist"><h3>${count(l)}</h3><ul>${[...l.bids].reverse().slice(0, 6).map(b => `<li class="${b.me ? 'me' : ''}"><span>${b.me ? 'You' : b.who}<span class="soft">, ${ago(b.at).toLowerCase()}</span></span><span class="num">${naira(b.amt)}</span></li>`).join('')}</ul></div></div>
-    ${l.status === 'live' && l.bids.length ? `<div class="demo-act">For the demo: <button class="link" data-act="end" data-id="${l.id}">close this auction now</button></div>` : ''}</div>`;
+    <div class="hist"><h3>${count(l)}</h3><ul>${[...l.bids].reverse().slice(0, 6).map(b => `<li class="${isMe(b) ? 'me' : ''}"><span>${isMe(b) ? 'You' : b.who}<span class="soft">, ${ago(b.at).toLowerCase()}</span></span><span class="num">${naira(b.amt)}</span></li>`).join('')}</ul></div></div>
+    ${l.status === 'live' && l.bids.length && signedIn('buyer') ? `<div class="demo-act">For the demo: <button class="link" data-act="end" data-id="${l.id}">close this auction now</button></div>` : ''}</div>`;
   if (typed && num(typed) >= least(l) && $('#amt')) $('#amt').value = typed;
   if (focus) $('#amt')?.focus();
 }
 const num = s => +String(s).replace(/[^\d.]/g, '') || 0;
 
 // ---------- Auction rules ----------
-function bid(l, amt, who, me) {
-  l.bids.push({ who, amt, me: me || undefined, at: Date.now() });
+function bid(l, amt, who, by) {
+  l.bids.push({ who, amt, by, at: Date.now() });
   if (l.ends - Date.now() < S.set.lateMin * 60e3) l.ends = Date.now() + S.set.lateMin * 60e3;   // late bids add time
   note(`${bidName(top_(l))} bid ${naira(amt)} per ${good(l).unit} on ${nameOf(l)}`);
   save(); refresh(l, true);
@@ -258,10 +260,10 @@ function close(l) {
   l.closedAt = Date.now(); l.status = t && t.amt >= l.reserve ? 'payment' : 'unsold';
   note(l.status === 'payment' ? `${bidName(t)} won ${nameOf(l)} for ${naira(total(l))}` : `${nameOf(l).replace('lot', 'Lot')} closed without a sale`);
   save();
-  if (t?.me) toast(l.status === 'payment' ? `You won lot ${l.id}. Pay to secure it.` : `Lot ${l.id} closed below the seller's minimum price.`);
+  if (isMe(t)) toast(l.status === 'payment' ? `You won lot ${l.id}. Pay to secure it.` : `Lot ${l.id} closed below the seller's minimum price.`);
 }
 function rival(l) {   // sample bidders, so the page behaves like a real auction
-  const mine = top_(l)?.me, others = ['Bidder 08', 'Bidder 19', 'Bidder 33', 'Bidder 60', 'Bidder 72'].filter(w => w !== top_(l)?.who && !blocked(S.users.find(u => u.alias === w)));
+  const mine = isMe(top_(l)), others = ['Bidder 08', 'Bidder 19', 'Bidder 33', 'Bidder 60', 'Bidder 72'].filter(w => w !== top_(l)?.who && !blocked(S.users.find(u => u.alias === w)));
   if (!others.length) return;
   l.rivals = (l.rivals || 0) + 1;
   bid(l, least(l), others[Math.random() * others.length | 0]);
@@ -272,6 +274,7 @@ function refresh(l, bump) {
   document.querySelectorAll(`[data-count="${l.id}"]`).forEach(e => { e.textContent = count(l); });
   document.querySelectorAll(`[data-tot="${l.id}"]`).forEach(e => { e.textContent = short(total(l)); });
   if (route() === 'lot-' + l.id && pending !== l.id) panel(l, bump);
+  if ($('#authForm')) return;   // never redraw a login form someone is typing in
   if (route() === 'buying') show(true);
   if (['admin', 'admin-bids'].includes(route()) && !$('#dlg') && !document.activeElement?.matches('input,select')) show(true);
 }
@@ -289,19 +292,19 @@ function shipPick(l) {
   return `Pay into escrow within ${S.set.payHours} hours. Choose delivery first:</p><div class="g2 ship"><div><label for="sm${l.id}">Delivery</label><select id="sm${l.id}" data-ship="mode" data-id="${l.id}">${shipModes(l).map(([k, m]) => `<option value="${k}" ${s.mode === k ? 'selected' : ''}>${m.name}</option>`).join('')}</select></div>${['shared', 'full', 'courier'].includes(s.mode) ? `<div><label for="st${l.id}">Deliver to</label><select id="st${l.id}" data-ship="to" data-id="${l.id}">${stateList(s.to)}</select></div>` : ''}</div><p>Goods ${naira(total(l))}, delivery ${c ? naira(c) : 'free'}.`;
 }
 function buying() {
-  const mine = S.lots.filter(l => l.bids.some(b => b.me)), open = mine.filter(l => l.status === 'live'), won = mine.filter(l => top_(l).me && STAGE[l.status]), lost = mine.filter(l => l.status !== 'live' && !won.includes(l));
+  const mine = S.lots.filter(l => l.bids.some(isMe)), open = mine.filter(l => l.status === 'live'), won = mine.filter(l => isMe(top_(l)) && STAGE[l.status]), lost = mine.filter(l => l.status !== 'live' && !won.includes(l));
   const line = { payment: l => shipPick(l), paid: () => 'Payment held. Our inspector is checking the goods.', inspected: l => l.ship?.mode === 'collect' ? 'Goods passed inspection. They are ready for you to collect.' : `Goods passed inspection and are on the way${l.ship ? ` by ${SHIP[l.ship.mode].name.toLowerCase()}` : ''}.`, delivered: () => 'You confirmed delivery. We are paying the seller.', settled: () => 'Complete.' };
   return `<div class="wrap page sheet"><h1>My bids</h1>${mine.length ? '' : `<p>You have not placed a bid yet. Pick a lot, enter a price and it will show up here.</p><div class="acts"><a class="btn" href="#agro">Browse agro lots</a><a class="btn quiet" href="#minerals">Browse raw minerals</a></div>`}
-  ${won.length ? `<h2>Won</h2>${won.map(l => order(l, line[l.status](l), l.status === 'payment' ? go(l, 'paid', `Pay ${short(total(l) + shipCost(l))}`) : l.status === 'inspected' ? l.issue ? '<p class="no">Admin is looking into it</p>' : `<div class="acts2">${go(l, 'delivered', 'Confirm delivery')}${act('report', l.id, 'Report a problem')}</div>` : l.status === 'paid' || l.status === 'delivered' ? '<a class="link" href="#admin-sales">Continue as admin</a>' : '')).join('')}` : ''}
-  ${open.length ? `<h2>Open</h2><ul class="rows">${open.map(l => `<li><div class="pic">${pic(l.kind, l.photo)}</div><div><h3><a href="#lot-${l.id}">${good(l).name}</a></h3><p class="soft">${qty(l)}, ${l.state}</p></div><div><p class="price big">${naira(price(l))} per ${good(l).unit}</p><p class="${top_(l).me ? 'ok' : 'no'}">${top_(l).me ? 'You are the highest bidder' : 'You have been outbid'}</p></div><p class="when">${clock(l)} left</p><a class="btn dark small" href="#lot-${l.id}">${top_(l).me ? 'View lot' : 'Bid again'}</a></li>`).join('')}</ul>` : ''}
+  ${won.length ? `<h2>Won</h2>${won.map(l => order(l, line[l.status](l), l.status === 'payment' ? go(l, 'paid', `Pay ${short(total(l) + shipCost(l))}`) : l.status === 'inspected' ? l.issue ? '<p class="no">Admin is looking into it</p>' : `<div class="acts2">${go(l, 'delivered', 'Confirm delivery')}${act('report', l.id, 'Report a problem')}</div>` : l.status === 'paid' || l.status === 'delivered' ? '<a class="link" href="#admin-sales">See it as admin</a>' : '')).join('')}` : ''}
+  ${open.length ? `<h2>Open</h2><ul class="rows">${open.map(l => `<li><div class="pic">${pic(l.kind, l.photo)}</div><div><h3><a href="#lot-${l.id}">${good(l).name}</a></h3><p class="soft">${qty(l)}, ${l.state}</p></div><div><p class="price big">${naira(price(l))} per ${good(l).unit}</p><p class="${isMe(top_(l)) ? 'ok' : 'no'}">${isMe(top_(l)) ? 'You are the highest bidder' : 'You have been outbid'}</p></div><p class="when">${clock(l)} left</p><a class="btn dark small" href="#lot-${l.id}">${isMe(top_(l)) ? 'View lot' : 'Bid again'}</a></li>`).join('')}</ul>` : ''}
   ${lost.length ? `<h2>Closed</h2><ul class="rows">${lost.map(l => `<li><div class="pic">${pic(l.kind, l.photo)}</div><div><h3>${good(l).name}</h3><p class="soft">Lot ${l.id}</p></div><div><p>${{ unsold: 'Minimum price not met', paused: 'Paused by admin', removed: 'Removed by admin', refunded: 'Cancelled and refunded' + (l.reason ? ': ' + esc(l.reason) : '') }[l.status] || 'Sold to another bidder'}</p><p class="soft">${l.status === 'paused' ? 'Your bid still stands' : l.status === 'refunded' ? 'Your money was returned' : 'Your deposit was returned'}</p></div></li>`).join('')}</ul>` : ''}</div>`;
 }
 
 function selling() {
-  const mine = S.lots.filter(l => l.mineAsSeller).sort((a, b) => b.id - a.id), wait = mine.filter(l => ['review', 'returned', 'paused'].includes(l.status)), over = mine.filter(l => ['unsold', 'refunded', 'removed'].includes(l.status)), open = mine.filter(l => l.status === 'live'), sold = mine.filter(l => STAGE[l.status]);
+  const mine = S.lots.filter(isMine).sort((a, b) => b.id - a.id), wait = mine.filter(l => ['review', 'returned', 'paused'].includes(l.status)), over = mine.filter(l => ['unsold', 'refunded', 'removed'].includes(l.status)), open = mine.filter(l => l.status === 'live'), sold = mine.filter(l => STAGE[l.status]);
   const say = { payment: 'Waiting for the buyer to pay.', paid: 'Buyer has paid into escrow. Keep the goods ready for inspection.', inspected: 'Passed inspection. On the way to the buyer.', delivered: 'Delivered. Your payout is being sent.', settled: 'Paid out.' };
   const row = (l, a, b) => `<li><div class="pic">${pic(l.kind, l.photo)}</div><div><h3><a href="#lot-${l.id}">${good(l).name}</a></h3><p class="soft">${qty(l)}. Lot ${l.id}</p></div>${a}<p class="when">${b}</p></li>`;
-  return `<div class="wrap page sheet"><div class="head" style="margin:0"><h1 style="font-size:clamp(31px,4vw,46px)">My lots</h1><a class="btn" href="#sell">Sell a lot</a></div>
+  return `<div class="wrap page sheet"><div class="head" style="margin:0"><h1 style="font-size:clamp(31px,4vw,46px)">My lots</h1><a class="btn" href="#sell">Sell a lot</a></div>${mine.length ? '' : '<p>You have not listed anything yet. Pick your products, add a price, and they will show up here.</p>'}
   ${wait.length ? `<h2>Waiting on admin</h2><ul class="rows">${wait.map(l => row(l, `<div><p class="price">${naira(l.start)} starting price</p><p class="soft">${naira(l.reserve)} minimum</p></div>`, l.status === 'returned' ? `<span class="no">Sent back: ${esc(l.reason || 'papers needed')}</span>` : l.status === 'paused' ? '<span class="no">Paused by admin</span>' : 'With admin')).join('')}</ul>` : ''}
   ${open.length ? `<h2>Open for bids</h2><ul class="rows">${open.map(l => row(l, `<div><p class="price big" data-now="${l.id}">${naira(price(l))} per ${good(l).unit}</p><p class="soft">${count(l)}</p></div>`, `${clock(l)} left`)).join('')}</ul>` : ''}
   ${sold.length ? `<h2>Sold</h2>${sold.map(l => order(l, `${say[l.status]} You receive <b>${naira(total(l) - fee(l))}</b> after ${l.rate}% commission.`)).join('')}` : ''}
@@ -309,9 +312,9 @@ function selling() {
 }
 
 // ---------- Sell ----------
-const sellerName = () => S.lots.find(l => l.mineAsSeller)?.seller || 'Zaria Road Farms';
+const sellerName = () => signedIn('seller')?.name;
 const blank = () => ({ items: [], state: 'Kaduna', days: '3', papers: [], market: 'agro', group: 0 });
-const draft = () => (Array.isArray(S.draft?.items) ? S.draft : S.draft = blank());
+const draft = () => { const id = S.auth.seller; return S.drafts[id] ||= blank(); };   // each seller keeps their own unsent list
 let find = '';
 function sell() {
   const d = draft();
@@ -389,7 +392,7 @@ async function shrink(file) {
 }
 function sellSubmit() {
   const d = draft(), errs = {}; $('#sendErr').textContent = '';
-  if (blocked(S.users.find(u => u.name === sellerName()))) return $('#sendErr').textContent = 'Your seller account is suspended. Contact admin to restore it.';
+  if (blocked(signedIn('seller'))) return $('#sendErr').textContent = signedIn('seller').status === 'pending' ? 'Admin has not verified your account yet. Your list is saved, so you can send it as soon as you are verified.' : 'Your seller account is suspended. Contact admin to restore it.';
   if (!d.items.length) { $('#sendErr').textContent = 'Pick at least one product first.'; return $('#find').focus(); }
   d.items.forEach((it, i) => {
     if (!num(it.qty)) errs['qty' + i] = 'Enter the quantity.';
@@ -399,8 +402,8 @@ function sellSubmit() {
   document.querySelectorAll('[data-e]').forEach(e => { e.textContent = errs[e.dataset.e] || ''; $('#' + e.dataset.e).setAttribute('aria-invalid', !!errs[e.dataset.e]); });
   const first = Object.keys(errs)[0]; if (first) return $('#' + first).focus();
   const n = d.items.length;
-  d.items.forEach(it => S.lots.push({ id: S.next++, kind: it.kind, unit: it.unit, photo: it.photo, qty: num(it.qty), state: d.state, seller: sellerName(), start: num(it.start), reserve: num(it.reserve), ends: 0, hours: d.days * 24, specs: it.grade.trim() ? { 'Type or grade': it.grade.trim() } : {}, bids: [], status: 'review', mineAsSeller: true, papers: d.papers.filter(p => papersFor(it.kind).includes(p)) }));
-  S.draft = blank(); save(); toast(`${n > 1 ? n + ' lots' : 'Lot'} sent for checking. Switch to Admin to approve.`); note(`${sellerName()} listed ${n} new lot${n > 1 ? 's' : ''}`); save(); location.hash = 'selling';
+  d.items.forEach(it => S.lots.push({ id: S.next++, kind: it.kind, unit: it.unit, photo: it.photo, qty: num(it.qty), state: d.state, seller: sellerName(), start: num(it.start), reserve: num(it.reserve), ends: 0, hours: d.days * 24, specs: it.grade.trim() ? { 'Type or grade': it.grade.trim() } : {}, bids: [], status: 'review', papers: d.papers.filter(p => papersFor(it.kind).includes(p)) }));
+  S.drafts[S.auth.seller] = blank(); save(); toast(`${n > 1 ? n + ' lots' : 'Lot'} sent for checking. Admin checks it next.`); note(`${sellerName()} listed ${n} new lot${n > 1 ? 's' : ''}`); save(); location.hash = 'selling';
 }
 
 // ---------- How it works ----------
@@ -439,19 +442,24 @@ const credits = () => `<div class="wrap page sheet"><h1>Photo credits</h1><p>All
 // ---------- Router ----------
 const route = () => location.hash.slice(1) || 'home';
 function show(keep) {
-  const r = route() === 'desk' ? 'admin' : route(), isAdmin = /^admin(-|$)/.test(r), id = r.match(/^lot-(\d+)$/)?.[1], l = id && byId(id);
+  let r = route() === 'desk' ? 'admin' : route();
+  const lock = needsLogin(r), asked = r.match(/^(buyer|seller)-(login|register)$/)?.[1];
+  if (lock) after = r === 'admin-login' ? '' : r;
+  if (asked && signedIn(asked)) return void (location.hash = after || ROLES[asked].home);
+  const isAdmin = !lock && /^admin(-|$)/.test(r), id = r.match(/^lot-(\d+)$/)?.[1], l = id && byId(id);
   if (r === 'main') return;
   if (!keep) pending = null;
-  const views = { home, agro: () => market('agro'), minerals: () => market('minerals'), sell, buying, selling, join, how, logistics, about, contact, policy, credits };
+  const views = { home, agro: () => market('agro'), minerals: () => market('minerals'), sell, buying, selling, login: chooser, join: chooser, account, 'buyer-login': () => gate('buyer', 'login'), 'buyer-register': () => gate('buyer', 'register'), 'seller-login': () => gate('seller', 'login'), 'seller-register': () => gate('seller', 'register'), how, logistics, about, contact, policy, credits };
   document.body.classList.toggle('admin', isAdmin);
   const y = keep && isAdmin ? scrollY : null, sx = $('.console aside nav')?.scrollLeft;
-  main.innerHTML = isAdmin ? admin(r) : l ? lot(l) : (views[r] || (() => `<div class="wrap page sheet"><h1>We could not find that page</h1><p>The lot may have been removed when the demo was reset.</p><div class="acts"><a class="btn" href="#agro">Browse lots</a></div></div>`))();
+  main.innerHTML = lock ? (lock === 'admin' ? adminGate() : gate(lock, 'login', r === 'sell' ? 'You need a seller account to list goods. Log in, or register if you are new.' : '')) : isAdmin ? admin(r) : l ? lot(l) : (views[r] || (() => `<div class="wrap page sheet"><h1>We could not find that page</h1><p>The lot may have been removed when the demo was reset.</p><div class="acts"><a class="btn" href="#agro">Browse lots</a></div></div>`))();
   if (isAdmin) { if (y !== null) scrollTo(0, y); const n = $('.console aside nav'); if (keep) n.scrollLeft = sx; else { const c = n.querySelector('[aria-current]'); if (c) n.scrollLeft = c.offsetLeft - 16; } }
+  paintHeader(); if (lock) r = 'locked';
   if (l) panel(l); if (F[r]) list(r); if (r === 'sell') { catalogue(); items(); }
   if ($('.wheel')) { turn(0); roll(); if (!calm) $('.stretch').classList.add('go'); }
   haul(); main.querySelectorAll('.rise,.strips,.steps,.bar').forEach(e => watcher.observe(e));
   document.title = (main.querySelector('h1')?.textContent && r !== 'home' ? main.querySelector('h1').textContent + ' | ' : '') + 'Earthy Lifeboat';
-  document.querySelectorAll('.top a,.roles a').forEach(a => a.getAttribute('href') === '#' + r || (isAdmin && a.dataset.role === 'admin') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('.top a,.roles a').forEach(a => a.getAttribute('href') === '#' + r || (/^admin(-|$)/.test(route()) && a.dataset.role === 'admin') || (/^(login|account|(buyer|seller)-)/.test(route()) && a.id === 'acctLink') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('#nav').classList.remove('open'); $('#menu').setAttribute('aria-expanded', 'false');
   if (!keep) { scrollTo(0, 0); main.focus({ preventScroll: true }); }
 }
@@ -459,16 +467,17 @@ function show(keep) {
 // ---------- Events ----------
 const ACT = {
   ...ADMIN_ACT,
+  ...AUTH_ACT,
   add: b => { $('#amt').value = (+b.dataset.v).toLocaleString('en-NG'); $('#amtErr').textContent = ''; },
   confirm: (b, l) => {
     pending = null;
-    if (blocked(meBuyer()) || l.status !== 'live') return panel(l);
+    if (!signedIn('buyer') || blocked(signedIn('buyer')) || l.status !== 'live') return panel(l);
     if (S.asking < least(l)) { panel(l); $('#amtErr').textContent = `Someone just bid higher. Offer at least ${naira(least(l))}.`; return; }
-    const spot = $('[data-act=confirm]'); burst(spot); bid(l, S.asking, 'You', true); toast('Bid placed. You are the highest bidder.');
-    if ((l.rivals || 0) < 1) setTimeout(() => { if (l.status === 'live' && top_(l).me && S.lots.includes(l)) rival(l); }, 12000);
+    const spot = $('[data-act=confirm]'); burst(spot); bid(l, S.asking, signedIn('buyer').alias, S.auth.buyer); toast('Bid placed. You are the highest bidder.');
+    if ((l.rivals || 0) < 1) setTimeout(() => { if (l.status === 'live' && isMe(top_(l)) && S.lots.includes(l)) rival(l); }, 12000);
   },
   cancel: (b, l) => { pending = null; panel(l); $('#amt').focus(); },
-  end: (b, l) => { close(l); panel(l); if (!top_(l).me) toast(`Lot ${l.id} closed.`); },
+  end: (b, l) => { close(l); panel(l); if (!isMe(top_(l))) toast(`Lot ${l.id} closed.`); },
   move: (b, l) => { l.status = b.dataset.to; if (l.status === 'paid') l.ship ||= shipOf(l); note({ paid: `${bidName(top_(l))} paid for ${nameOf(l)}`, inspected: `${nameOf(l).replace('lot', 'Lot')} passed inspection`, delivered: `${nameOf(l).replace('lot', 'Lot')} was delivered`, settled: `${l.seller} was paid ${naira(total(l) - fee(l))} for ${nameOf(l)}` }[l.status]); save(); show(true); toast({ paid: 'Payment held in escrow. Admin inspects next.', inspected: 'Inspection passed. The buyer confirms delivery next.', delivered: 'Delivery confirmed. Admin pays the seller next.', settled: `Seller paid. ${naira(fee(l))} commission earned.` }[l.status]); },
   turn: b => { turn(+b.dataset.by); roll(); },
   pause: b => { paused = !paused; b.textContent = paused ? 'Play' : 'Pause'; roll(); },
@@ -481,6 +490,7 @@ const ACT = {
 };
 addEventListener('click', e => {
   const w = e.target.closest('[data-bowl]'); if (w) { turn(0, +w.dataset.bowl); roll(); }
+  const go2 = e.target.closest('[data-after]'); if (go2) after = go2.dataset.after;
   const f = e.target.closest('[data-from]'); if (f) { R.from = f.dataset.from; if (+f.dataset.qty < 500) R.t = +f.dataset.qty; }
   const b = e.target.closest('[data-act]'); if (b) ACT[b.dataset.act](b, byId(b.dataset.id)); });
 addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches?.('#sellForm input:not([type=checkbox])')) { e.preventDefault(); if (e.target.id === 'on') ACT.own(); } });
@@ -488,7 +498,8 @@ addEventListener('submit', e => {
   e.preventDefault();
   if (e.target.id === 'dlgForm') return answer();
   if (['setForm', 'ratesForm'].includes(e.target.id)) return saveSettings(e.target);
-  if (e.target.id === 'joinForm') { const v = { name: $('#d-name').value, role: $('#d-role').value, state: $('#d-state').value }, er = addUser(v, 'pending'); if (er) { $('#joinErr').textContent = er; return $('#d-name').focus(); } note(`${clean(v.name)} registered as a ${v.role}`); save(); main.querySelector('.page').innerHTML = `<h2 style="margin-top:0">Thank you, ${esc(clean(v.name))}</h2><p>Your account is waiting for admin to verify it. In this prototype, you can do that yourself in the admin console.</p><div class="acts"><a class="btn" href="#admin-users">Open admin</a><a class="btn quiet" href="#home">Back to home</a></div>`; return; }
+  if (e.target.id === 'authForm') return void authSubmit(e.target);
+  if (e.target.matches('.pwForm')) return void changePassword(e.target);
   if (e.target.id === 'sellForm') return sellSubmit();
   if (e.target.id === 'contactForm') {
     const need = { cn: 'Enter your name.', cp: 'Enter a phone number or email so we can reply.', cm: 'Write your message.' }; let bad;
@@ -532,13 +543,13 @@ addEventListener('hashchange', () => show());
 
 setInterval(() => {
   const now = Date.now(); let ended = false;
-  live().forEach(l => { if (l.ends > now) return; if (l.sample && !l.bids.some(b => b.me)) { while (l.ends < now) l.ends += 24 * H; save(); } else close(l); ended = true; });
+  live().forEach(l => { if (l.ends > now) return; if (l.sample && !l.bids.some(b => b.by)) { while (l.ends < now) l.ends += 24 * H; save(); } else close(l); ended = true; });
   document.querySelectorAll('[data-ends]').forEach(t => { const s = left(t.dataset.ends - now); if (t.textContent !== s) t.textContent = s; });
-  if (ended && !['sell', 'how', 'contact', 'join'].includes(route()) && !$('#dlg') && !document.activeElement?.matches('.console input,.console select')) show(true);
+  if (ended && !['sell', 'how', 'contact'].includes(route()) && !$('#authForm') && !$('.pwForm') && !$('#dlg') && !document.activeElement?.matches('.console input,.console select')) show(true);
 }, 1000);
 // Every so often a sample bidder raises a lot you are not involved in.
 setInterval(() => {
-  const ls = live().filter(l => l.sample && !l.bids.some(b => b.me) && !l.mineAsSeller && (l.rivals || 0) < 4);
+  const ls = live().filter(l => l.sample && !l.bids.some(b => b.by) && !isMine(l) && (l.rivals || 0) < 4);
   if (ls.length && !document.hidden) rival(ls[Math.random() * ls.length | 0]);
 }, 9000);
 save(); show(); opening();
