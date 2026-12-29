@@ -37,6 +37,10 @@ Open **Admin** in the top strip, or go to `#admin`. It has no sign-in and saves 
 | `img/` | Product photos from Wikimedia Commons, cropped |
 | `fonts/` | Familjen Grotesk and Anybody, SIL Open Font License |
 
+## After changing a file
+
+Raise the number in `?v=5` in `index.html` so returning visitors get the new version straight away.
+
 ## Photo licences
 
 Photographers and licences are listed on the Photo credits page and in `CREDITS` in `data.js`. Keep that page: the licences require it.

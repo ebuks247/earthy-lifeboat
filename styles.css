@@ -384,7 +384,7 @@ textarea{width:100%;padding:12px 13px;border:1.5px solid #76837a;border-radius:v
 .jobs li:last-child{border-bottom:1px solid var(--line)}
 .jobs b{font-size:28px;color:var(--red)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:20px 52px}
-.hbars li{display:grid;grid-template-columns:148px minmax(0,1fr) 74px;align-items:center;gap:12px;padding-block:7px;line-height:1.2}
+.hbars li{display:grid;grid-template-columns:148px minmax(0,1fr) 88px;align-items:center;gap:12px;padding-block:7px;line-height:1.2}
 .hbars i{height:22px;background:var(--green);border-radius:3px}.hbars b{text-align:right}
 .feed li{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid var(--line);line-height:1.35}
 .feed small{color:var(--soft);white-space:nowrap;font-size:15px}.feed+.go{display:inline-block;margin-top:8px}
@@ -459,7 +459,7 @@ dialog h2{font-size:27px}dialog form>p:not(.err){margin:10px 0 0}dialog .g2{marg
   .stack .r{white-space:normal}
 }
 @media(max-width:560px){
-  .jobs li{grid-template-columns:36px minmax(0,1fr) auto}.hbars li{grid-template-columns:104px minmax(0,1fr) 66px}
+  .jobs li{grid-template-columns:36px minmax(0,1fr) auto}.hbars li{grid-template-columns:104px minmax(0,1fr) 84px}
   .look{flex-basis:100%;max-width:none}.mail li{display:block}.mail .btn{margin-top:12px}
   .admin .logo em{display:none}
   .bowl{width:236px}.ring{height:290px}
