@@ -39,7 +39,7 @@ Open **Admin** in the top strip, or go to `#admin`. It has no sign-in and saves 
 
 ## After changing a file
 
-Raise the number in `?v=5` in `index.html` so returning visitors get the new version straight away.
+Raise the number in `?v=7` in `index.html` so returning visitors get the new version straight away.
 
 ## Photo licences
 

@@ -387,7 +387,7 @@ textarea{width:100%;padding:12px 13px;border:1.5px solid #76837a;border-radius:v
 .hbars li{display:grid;grid-template-columns:148px minmax(0,1fr) 88px;align-items:center;gap:12px;padding-block:7px;line-height:1.2}
 .hbars i{height:22px;background:var(--green);border-radius:3px}.hbars b{text-align:right}
 .feed li{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid var(--line);line-height:1.35}
-.feed small{color:var(--soft);white-space:nowrap;font-size:15px}.feed+.go{display:inline-block;margin-top:8px}
+.feed small{flex:none;color:var(--soft);white-space:nowrap;font-size:15px}.feed+.go{display:inline-block;margin-top:8px}
 .desk>.feed{margin-top:22px;max-width:900px}
 .tools{display:flex;gap:16px 24px;align-items:end;flex-wrap:wrap;margin:24px 0 14px}
 .look{flex:1 1 260px;max-width:400px}
@@ -448,7 +448,7 @@ dialog h2{font-size:27px}dialog form>p:not(.err){margin:10px 0 0}dialog .g2{marg
 @media(max-width:980px){
   .console{grid-template-columns:minmax(0,1fr);align-content:start}
   .console aside{position:sticky;top:78px;z-index:5}
-  .console aside nav{position:relative;top:0;display:flex;overflow-x:auto;padding:8px 12px;gap:4px}.console aside a{flex:none;white-space:nowrap;gap:8px}.console aside p{display:none}
+  .console aside nav{position:relative;top:0;display:flex;overflow-x:auto;scrollbar-width:none;padding:8px 12px;gap:4px}.console aside a{flex:none;white-space:nowrap;gap:8px}.console aside p{display:none}
   .two{grid-template-columns:minmax(0,1fr)}
   .stack thead{display:none}
   .stack tr{display:grid;grid-template-columns:minmax(0,1fr);padding-block:16px;border-bottom:1px solid var(--line)}

@@ -14,6 +14,9 @@ function load() {
   // Bring sample auctions nobody here has bid on back to life if they ended while the page was closed.
   const now = Date.now();
   s.lots.forEach(l => { if (l.status === 'live' && l.sample && l.ends < now && !l.bids.some(b => b.me)) while (l.ends < now) l.ends += 24 * H; });
+  // Sample auctions that ran out in an old tab, with nobody here involved, start again so the demo is never empty.
+  const fresh = sampleLots();
+  s.lots = s.lots.map(l => l.sample && ['payment', 'unsold'].includes(l.status) && !l.byAdmin && !l.bids.some(b => b.me) && now - l.ends > 6 * H ? fresh.find(f => f.id === l.id && f.status === 'live') || l : l);
   return upgrade(s);
 }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
@@ -529,7 +532,7 @@ addEventListener('hashchange', () => show());
 
 setInterval(() => {
   const now = Date.now(); let ended = false;
-  live().forEach(l => { if (l.ends <= now) { close(l); ended = true; } });
+  live().forEach(l => { if (l.ends > now) return; if (l.sample && !l.bids.some(b => b.me)) { while (l.ends < now) l.ends += 24 * H; save(); } else close(l); ended = true; });
   document.querySelectorAll('[data-ends]').forEach(t => { const s = left(t.dataset.ends - now); if (t.textContent !== s) t.textContent = s; });
   if (ended && !['sell', 'how', 'contact', 'join'].includes(route()) && !$('#dlg') && !document.activeElement?.matches('.console input,.console select')) show(true);
 }, 1000);
