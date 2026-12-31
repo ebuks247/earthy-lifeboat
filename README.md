@@ -41,12 +41,12 @@ Open **Admin** in the top strip, or go to `#admin`. It saves only in the browser
 | `admin.js` | The admin console: lots, bids, sales, payments, delivery, accounts, products, messages, settings and activity |
 | `app.js` | Screens and auction rules |
 | `backdrop.js` | The moving green, black, red, yellow and white background |
-| `img/` | Product photos from Wikimedia Commons, cropped |
+| `img/` | Product photos from Wikimedia Commons, cropped. The site shows the small WebP copies in `img/sm`, `img/md` and `img/lg`; the JPGs are the originals |
 | `fonts/` | Familjen Grotesk and Anybody, SIL Open Font License |
 
 ## After changing a file
 
-Raise the number in `?v=9` in `index.html` so returning visitors get the new version straight away.
+Raise the number in `?v=10` in `index.html` so returning visitors get the new version straight away.
 
 ## Photo licences
 

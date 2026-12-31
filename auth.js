@@ -5,8 +5,8 @@
 // makeKey, checkKey and the S.auth object with a server that keeps the accounts.
 
 const ROLES = {
-  buyer: { name: 'buyer', home: 'buying', photo: 'img/market.jpg', login: 'Log in to bid, pay and follow your deliveries.', register: 'Register to bid on Nigerian crops and raw minerals.' },
-  seller: { name: 'seller', home: 'selling', photo: 'img/farmers.jpg', login: 'Log in to list your goods and follow your sales.', register: 'Register to sell your harvest or minerals to verified buyers.' },
+  buyer: { name: 'buyer', home: 'buying', photo: 'img/md/market.webp', login: 'Log in to bid, pay and follow your deliveries.', register: 'Register to bid on Nigerian crops and raw minerals.' },
+  seller: { name: 'seller', home: 'selling', photo: 'img/md/farmers.webp', login: 'Log in to list your goods and follow your sales.', register: 'Register to sell your harvest or minerals to verified buyers.' },
 };
 let after = '';   // the page someone wanted before they were asked to log in
 
@@ -31,7 +31,7 @@ const frame = (body, photo, side) => `<div class="gate"><div class="gate-form">$
 
 const chooser = () => frame(`<h1>Log in or register</h1><p class="sub">Buyers and sellers have separate accounts. Which are you?</p>
   ${Object.keys(ROLES).map(r => `<section class="who"><h2>${r === 'buyer' ? 'I want to buy' : 'I want to sell'}</h2><div class="acts"><a class="btn" href="#${r}-login">Log in</a><a class="btn quiet" href="#${r}-register">Register</a></div></section>`).join('')}
-  <p class="soft" style="margin-top:26px">Work for Earthy Lifeboat? <a href="#admin-login">Admin login</a></p>`, 'img/market.jpg', 'One account to buy, one to sell. Admin checks both before they can trade.');
+  <p class="soft" style="margin-top:26px">Work for Earthy Lifeboat? <a href="#admin-login">Admin login</a></p>`, 'img/md/market.webp', 'One account to buy, one to sell. Admin checks both before they can trade.');
 
 function gate(role, mode, reason) {
   const R = ROLES[role], reg = mode === 'register', other = role === 'buyer' ? 'seller' : 'buyer';

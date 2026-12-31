@@ -1,8 +1,10 @@
 // The moving blend of green, black, red, yellow and white that sits behind the page.
 // It is one small WebGL drawing, stretched to fill the screen, and it stops when nothing shows it.
 {
-  const c = document.getElementById('backdrop'), gl = c.getContext('webgl', { antialias: false, alpha: false });
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const c = document.getElementById('backdrop'), opts = { antialias: false, alpha: false };
+  // A computer without a working graphics chip gets one still picture, because redrawing it would freeze the page.
+  const quick = c.getContext('webgl', { ...opts, failIfMajorPerformanceCaveat: true }), gl = quick || c.getContext('webgl', opts);
+  const still = !quick || matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (gl) {
     const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
     const p = gl.createProgram();
