@@ -49,6 +49,11 @@ Open **Admin** in the top strip, or go to `#admin`. It saves only in the browser
 
 Raise the number in `?v=10` in `index.html` so returning visitors get the new version straight away.
 
+## Publishing
+
+Pushing to `main` updates both GitHub Pages and Cloudflare (Workers & Pages, project `earthy-lifeboat`) within a minute or two.
+If the Cloudflare account subdomain changes, publish again so the site is attached to the new address.
+
 ## Photo licences
 
 Photographers and licences are listed on the Photo credits page and in `CREDITS` in `data.js`. Keep that page: the licences require it.
