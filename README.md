@@ -43,6 +43,7 @@ Open **Admin** in the top strip, or go to `#admin`. It saves only in the browser
 | `backdrop.js` | The moving green, black, red, yellow and white background |
 | `img/` | Product photos from Wikimedia Commons, cropped. The site shows the small WebP copies in `img/sm`, `img/md` and `img/lg`; the JPGs are the originals |
 | `fonts/` | Familjen Grotesk and Anybody, SIL Open Font License |
+| `wrangler.jsonc`, `.assetsignore` | Settings for publishing on Cloudflare |
 
 ## After changing a file
 
